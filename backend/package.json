@@ -14,7 +14,10 @@
     "generate": "prisma generate",
     "migrate": "prisma migrate dev --name init",
     "migrate:deploy": "prisma migrate deploy",
-    "seed": "npx ts-node prisma/seed.ts"
+    "seed": "npx ts-node prisma/seed.ts",
+    "db:backup": "ts-node src/scripts/table-backup.ts backup",
+    "db:backup:list": "ts-node src/scripts/table-backup.ts list",
+    "db:backup:drop": "ts-node src/scripts/table-backup.ts drop"
   },
   "keywords": [],
   "author": "",
