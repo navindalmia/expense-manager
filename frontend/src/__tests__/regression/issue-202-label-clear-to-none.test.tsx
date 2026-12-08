@@ -95,4 +95,21 @@ describe('issue #202: clearing a label back to none', () => {
     await waitFor(() => expect(updateExpense).toHaveBeenCalled());
     expect(vi.mocked(updateExpense).mock.calls[0][1].labelId).toBe(9);
   });
+
+  it('should omit labelId when creating an expense after picking a label then "No label"', async () => {
+    const { container } = renderScreen();
+    await waitFor(() => expect(byTestId(container, 'edit-expense-title-input')).not.toBeNull());
+    fireEvent.change(byTestId(container, 'edit-expense-title-input') as HTMLElement, { target: { value: 'Lunch' } });
+    fireEvent.change(byTestId(container, 'edit-expense-amount-input') as HTMLElement, { target: { value: '12' } });
+
+    fireEvent.click(byTestId(container, 'edit-expense-label-picker-button') as HTMLElement);
+    fireEvent.click(byTestId(container, 'edit-expense-label-option-9') as HTMLElement);
+    expect(byTestId(container, 'edit-expense-label-picker-button')?.textContent).toContain('Work');
+    fireEvent.click(byTestId(container, 'edit-expense-label-picker-button') as HTMLElement);
+    fireEvent.click(byTestId(container, 'edit-expense-label-option-0') as HTMLElement);
+    fireEvent.click(byTestId(container, 'edit-expense-save-button') as HTMLElement);
+
+    await waitFor(() => expect(createExpense).toHaveBeenCalled());
+    expect(vi.mocked(createExpense).mock.calls[0][0].labelId).toBeUndefined();
+  });
 });
