@@ -7,7 +7,7 @@ describe('getExpenseCardStrings', () => {
   it('should return French strings for fr-FR', () => {
     const s = getExpenseCardStrings('fr-FR');
     expect(s.paidBy('Alice')).toBe('Payé par Alice');
-    expect(s.you).toBe('Vous');
+    expect(s.you).toBe('vous');
   });
 
   it('should return English strings for en-GB', () => {
@@ -48,7 +48,7 @@ describe('formatPaidByLabel', () => {
   });
 
   it('should localise to French', () => {
-    expect(formatPaidByLabel({ id: 1, name: 'Navin' }, 1, fr)).toBe('Payé par Vous');
+    expect(formatPaidByLabel({ id: 1, name: 'Navin' }, 1, fr)).toBe('Payé par vous');
     expect(formatPaidByLabel({ id: 2, name: 'Alice' }, 1, fr)).toBe('Payé par Alice');
   });
 });

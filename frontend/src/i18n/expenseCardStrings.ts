@@ -18,7 +18,7 @@ const en: ExpenseCardStrings = {
 
 const fr: ExpenseCardStrings = {
   paidBy: (name: string): string => `Payé par ${name}`,
-  you: 'Vous',
+  you: 'vous',
   unknownPayer: 'Inconnu',
 };
 

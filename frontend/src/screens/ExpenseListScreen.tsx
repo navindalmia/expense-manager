@@ -271,7 +271,7 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
           }}
           testID={`expense-item-${item.id}`}
           accessible={true}
-          accessibilityLabel={`${item.title}, ${currencyCode} ${item.amount.toFixed(2)}, your share: ${currencyCode} ${userShare.toFixed(2)}`}
+          accessibilityLabel={`${formatPaidByLabel(item.paidBy, currentUser?.id)}, ${item.title}, ${currencyCode} ${item.amount.toFixed(2)}, your share: ${currencyCode} ${userShare.toFixed(2)}`}
           accessibilityRole="button"
         >
           <Text
