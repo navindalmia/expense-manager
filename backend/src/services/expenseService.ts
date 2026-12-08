@@ -441,7 +441,7 @@ export async function updateExpense(
     title?: string;
     amount?: number;
     categoryId?: number;
-    labelId?: number;
+    labelId?: number | null;
     themeId?: number | null;
     paidById?: number;
     splitWithIds?: number[];
@@ -596,7 +596,9 @@ export async function updateExpense(
     if (title !== undefined) updateData.title = title;
     if (amount !== undefined) updateData.amount = amount;
     if (categoryId !== undefined) updateData.category = { connect: { id: categoryId } };
-    if (labelId !== undefined) {
+    if (labelId === null) {
+      updateData.label = { disconnect: true };
+    } else if (labelId !== undefined) {
       // Labels are per-user: the edit form resubmits the expense's existing
       // label on every save (possibly by a different group member or after it
       // was disabled), so only validate when the label actually changes.
