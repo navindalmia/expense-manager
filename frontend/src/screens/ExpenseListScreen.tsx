@@ -295,21 +295,12 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
             >
               {item.title}
             </Text>
-            <View style={styles.expenseAmountColumn}>
-              <Text 
-                style={styles.expenseAmount}
-                testID={`expense-amount-${item.id}`}
-              >
-                {currencyCode} {item.amount.toFixed(2)}
-              </Text>
-              <Text
-                style={styles.expensePaidBy}
-                numberOfLines={1}
-                testID={`expense-paid-by-${item.id}`}
-              >
-                {paidByLabel}
-              </Text>
-            </View>
+            <Text 
+              style={styles.expenseAmount}
+              testID={`expense-amount-${item.id}`}
+            >
+              {currencyCode} {item.amount.toFixed(2)}
+            </Text>
           </View>
 
           <View style={styles.expenseFooter}>
@@ -320,11 +311,16 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
               {new Date(item.expenseDate).toLocaleDateString()}
             </Text>
             <View style={styles.expenseFooterRight}>
-              <Text 
-                style={styles.expenseCategory}
-                testID={`expense-category-${item.id}`}
+              <Text
+                style={styles.expenseMetaLine}
+                numberOfLines={1}
+                testID={`expense-meta-${item.id}`}
               >
-                {item.category?.label || 'N/A'}
+                <Text style={styles.expenseCategory} testID={`expense-category-${item.id}`}>
+                  {item.category?.label || 'N/A'}
+                </Text>
+                {' · '}
+                <Text testID={`expense-paid-by-${item.id}`}>{paidByLabel}</Text>
               </Text>
               <TouchableOpacity
                 style={styles.cardToggle}
@@ -338,7 +334,7 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
                 accessibilityRole="button"
                 accessibilityLabel={collapsed ? cardStrings.expandCard : cardStrings.collapseCard}
                 accessibilityState={{ expanded: !collapsed }}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               >
                 <Text style={styles.cardToggleIcon}>{collapsed ? '▾' : '▴'}</Text>
               </TouchableOpacity>

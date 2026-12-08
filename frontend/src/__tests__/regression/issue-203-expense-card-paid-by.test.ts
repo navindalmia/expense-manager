@@ -1,7 +1,8 @@
 /**
  * Regression for issue #203: expense cards on the Group Expenses screen did
  * not show who paid. Renders the real ExpenseListScreen and checks each card
- * shows "paid by <name>" (or "paid by you") directly below the amount, and
+ * shows "paid by <name>" (or "paid by you") on the category line
+ * ("Food · paid by Alice"), and
  * that the card's screen-reader label includes it. Also covers the
  * collapsible middle rows (per-card chevron and the "Compact view" switch).
  */
@@ -82,13 +83,25 @@ describe('issue #203 expense card shows who paid', () => {
     expect((await byId(c, 'expense-paid-by-2')).textContent).toBe('paid by Alice');
   });
 
-  it('should render the paid-by line directly below the amount, not above the title', async () => {
+  it('should render paid-by on the same single line as the category, not under the amount', async () => {
     const c = renderScreen();
+    const meta = await byId(c, 'expense-meta-2');
+    const category = await byId(c, 'expense-category-2');
     const paidBy = await byId(c, 'expense-paid-by-2');
-    const title = await byId(c, 'expense-title-2');
+    expect(meta.textContent).toBe('Food · paid by Alice');
+    expect(category.parentElement).toBe(meta);
+    expect(paidBy.parentElement).toBe(meta);
+    expect(meta.getAttribute('numberoflines')).toBe('1');
     const amount = await byId(c, 'expense-amount-2');
-    expect(amount.nextElementSibling).toBe(paidBy);
-    expect(title.compareDocumentPosition(paidBy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(amount.parentElement?.contains(paidBy)).toBe(false);
+    // The chevron sits at the right end of that same line.
+    expect(meta.nextElementSibling).toBe(await byId(c, 'expense-toggle-2'));
+  });
+
+  it('should give the chevron a touch area of at least 44x44', async () => {
+    const { styles } = await import('../../screens/ExpenseListScreen.styles');
+    expect(styles.cardToggle.minWidth).toBeGreaterThanOrEqual(44);
+    expect(styles.cardToggle.minHeight).toBeGreaterThanOrEqual(44);
   });
 
   it('should show the middle rows by default and hide them when the card chevron is tapped', async () => {

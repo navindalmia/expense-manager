@@ -109,22 +109,27 @@ export const styles = StyleSheet.create({
 
 
 
-  expenseAmountColumn: {
-    alignItems: 'flex-end',
-  },
-  expensePaidBy: {
-    fontSize: 11,
-    color: '#888',
-    textAlign: 'right',
-    marginTop: 2,
-  },
   expenseFooterRight: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  cardToggle: {
+    flexShrink: 1,
     marginLeft: 8,
-    paddingHorizontal: 4,
+  },
+  // "Food · paid by Navin": one muted line that truncates rather than wraps.
+  expenseMetaLine: {
+    flexShrink: 1,
+    fontSize: 12,
+    color: '#888',
+  },
+  // 44x44 touch target (WCAG / platform minimum) around a small icon; the
+  // negative vertical margin keeps the footer row from growing taller.
+  cardToggle: {
+    minWidth: 44,
+    minHeight: 44,
+    marginVertical: -12,
+    marginRight: -12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cardToggleIcon: {
     fontSize: 14,
@@ -175,12 +180,7 @@ export const styles = StyleSheet.create({
   },
 
   expenseCategory: {
-    fontSize: 12,
     color: '#666',
-    backgroundColor: '#f0f0f0',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 4,
   },
 
   expenseNotes: {
