@@ -15,7 +15,7 @@ async function login(page: import('@playwright/test').Page) {
 }
 
 test.describe('Expense card shows who paid (issue #203)', () => {
-  test('should show "paid by you" on the category line and collapse the middle rows on an expense the logged-in user paid', async ({ page }) => {
+  test('should show "paid by you" on the category line and start collapsed on an expense the logged-in user paid', async ({ page }) => {
     const groupName = `E2E PaidBy Group ${Date.now()}`;
     await login(page);
 
@@ -52,13 +52,14 @@ test.describe('Expense card shows who paid (issue #203)', () => {
     expect(toggleBox!.width).toBeGreaterThanOrEqual(44);
     expect(toggleBox!.height).toBeGreaterThanOrEqual(44);
 
-    await expect(page.getByTestId(`expense-details-${id}`)).toBeVisible();
-    await page.getByTestId(`expense-toggle-${id}`).click();
+    // Cards start collapsed when no Compact view preference is saved.
     await expect(page.getByTestId(`expense-details-${id}`)).toHaveCount(0);
+    await page.getByTestId(`expense-toggle-${id}`).click();
+    await expect(page.getByTestId(`expense-details-${id}`)).toBeVisible();
     // The chevron must not also trigger the card's tap-to-edit.
     await expect(page.getByTestId('edit-expense-title-input')).toHaveCount(0);
     await expect(page.getByTestId('expense-list-screen')).toBeVisible();
     await page.getByTestId(`expense-toggle-${id}`).click();
-    await expect(page.getByTestId(`expense-details-${id}`)).toBeVisible();
+    await expect(page.getByTestId(`expense-details-${id}`)).toHaveCount(0);
   });
 });

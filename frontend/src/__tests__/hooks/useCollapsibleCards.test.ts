@@ -21,15 +21,23 @@ describe('useCollapsibleCards', () => {
     setItem.mockClear();
   });
 
-  it('should default to expanded when nothing is stored', async () => {
+  it('should default to collapsed when nothing is stored', async () => {
     const { result } = renderHook(() => useCollapsibleCards());
     await waitFor(() => expect(getItem).toHaveBeenCalledWith(COMPACT_VIEW_STORAGE_KEY));
-    expect(result.current.compact).toBe(false);
+    expect(result.current.compact).toBe(true);
+    expect(result.current.isCollapsed(1)).toBe(true);
+  });
+
+  it('should let a saved expanded choice win over the collapsed default', async () => {
+    store.set(COMPACT_VIEW_STORAGE_KEY, 'false');
+    const { result } = renderHook(() => useCollapsibleCards());
+    await waitFor(() => expect(result.current.compact).toBe(false));
     expect(result.current.isCollapsed(1)).toBe(false);
   });
 
   it('should collapse every card when compact is switched on', () => {
     const { result } = renderHook(() => useCollapsibleCards());
+    act(() => result.current.setCompact(false));
     act(() => result.current.setCompact(true));
     expect(result.current.isCollapsed(1)).toBe(true);
     expect(result.current.isCollapsed(2)).toBe(true);
@@ -38,17 +46,17 @@ describe('useCollapsibleCards', () => {
   it('should let one card override the all-cards choice', () => {
     const { result } = renderHook(() => useCollapsibleCards());
     act(() => result.current.toggleCard(1));
-    expect(result.current.isCollapsed(1)).toBe(true);
-    expect(result.current.isCollapsed(2)).toBe(false);
-    act(() => result.current.toggleCard(1));
     expect(result.current.isCollapsed(1)).toBe(false);
+    expect(result.current.isCollapsed(2)).toBe(true);
+    act(() => result.current.toggleCard(1));
+    expect(result.current.isCollapsed(1)).toBe(true);
   });
 
   it('should reset per-card overrides when the all-cards switch is flipped', () => {
     const { result } = renderHook(() => useCollapsibleCards());
     act(() => result.current.toggleCard(1));
-    act(() => result.current.setCompact(false));
-    expect(result.current.isCollapsed(1)).toBe(false);
+    act(() => result.current.setCompact(true));
+    expect(result.current.isCollapsed(1)).toBe(true);
   });
 
   it('should persist the all-cards choice', () => {
@@ -71,11 +79,11 @@ describe('useCollapsibleCards', () => {
     expect(result.current.isCollapsed(5)).toBe(true);
   });
 
-  it('should stay expanded when reading storage fails', async () => {
+  it('should stay collapsed (the default) when reading storage fails', async () => {
     getItem.mockRejectedValueOnce(new Error('boom'));
     const { result } = renderHook(() => useCollapsibleCards());
     await waitFor(() => expect(getItem).toHaveBeenCalled());
-    expect(result.current.compact).toBe(false);
+    expect(result.current.compact).toBe(true);
   });
 
   it('should not let a late storage read overwrite a user choice', async () => {

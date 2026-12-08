@@ -1,7 +1,8 @@
 /**
  * Collapse state for the middle (spend / status) rows of expense cards.
  *
- * - `compact` is the all-cards choice, persisted in AsyncStorage. Default: false (expanded).
+ * - `compact` is the all-cards choice, persisted in AsyncStorage. Default: true (collapsed)
+ *   when no choice is saved; a saved choice wins.
  * - Each card can override it with its own toggle; flipping `compact` clears every override
  *   so all cards match the new choice.
  */
@@ -19,7 +20,7 @@ export interface CollapsibleCards {
 }
 
 export function useCollapsibleCards(): CollapsibleCards {
-  const [compact, setCompactState] = useState<boolean>(false);
+  const [compact, setCompactState] = useState<boolean>(true);
   const [overrides, setOverrides] = useState<Record<number, boolean>>({});
   // Once the user flips the switch, a late storage read must not overwrite their choice.
   const userChangedRef = useRef<boolean>(false);

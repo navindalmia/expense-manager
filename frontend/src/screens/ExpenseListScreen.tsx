@@ -334,7 +334,6 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
                 accessibilityRole="button"
                 accessibilityLabel={collapsed ? cardStrings.expandCard : cardStrings.collapseCard}
                 accessibilityState={{ expanded: !collapsed }}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               >
                 <Text style={styles.cardToggleIcon}>{collapsed ? '▾' : '▴'}</Text>
               </TouchableOpacity>

@@ -104,24 +104,34 @@ describe('issue #203 expense card shows who paid', () => {
     expect(styles.cardToggle.minHeight).toBeGreaterThanOrEqual(44);
   });
 
-  it('should show the middle rows by default and hide them when the card chevron is tapped', async () => {
+  it('should hide the middle rows by default and show them when the card chevron is tapped', async () => {
     const c = renderScreen();
-    await byId(c, 'expense-details-2');
     const toggle = await byId(c, 'expense-toggle-2');
-    expect(toggle.getAttribute('accessibilitylabel')).toBe('Hide details');
+    expect(c.querySelector('[testid="expense-details-2"]')).toBeNull();
+    expect(toggle.getAttribute('accessibilitylabel')).toBe('Show details');
     fireEvent.click(toggle);
-    await waitFor(() => expect(c.querySelector('[testid="expense-details-2"]')).toBeNull());
+    await byId(c, 'expense-details-2');
     expect(mockNavigate).not.toHaveBeenCalled();
-    expect((await byId(c, 'expense-toggle-2')).getAttribute('accessibilitylabel')).toBe('Show details');
-    expect(c.querySelector('[testid="expense-details-1"]')).not.toBeNull();
-    expect(c.querySelector('[testid="expense-your-share-2"]')).not.toBeNull();
+    expect((await byId(c, 'expense-toggle-2')).getAttribute('accessibilitylabel')).toBe('Hide details');
+    expect(c.querySelector('[testid="expense-details-1"]')).toBeNull();
   });
 
-  it('should collapse every card when Compact view is switched on', async () => {
+  it('should expand every card when Compact view is switched off, and collapse them when switched back on', async () => {
     const c = renderScreen();
+    await byId(c, 'expense-toggle-1');
+    fireEvent.click(await byId(c, 'compact-view-switch'));
+    await byId(c, 'expense-details-1');
+    await byId(c, 'expense-details-2');
+    expect(store.get('expenseList.compactView')).toBe('false');
     fireEvent.click(await byId(c, 'compact-view-switch'));
     await waitFor(() => expect(c.querySelector('[testid^="expense-details-"]')).toBeNull());
     expect(store.get('expenseList.compactView')).toBe('true');
+  });
+
+  it('should keep cards expanded when the saved preference is expanded', async () => {
+    store.set('expenseList.compactView', 'false');
+    const c = renderScreen();
+    await byId(c, 'expense-details-2');
   });
 
   it('should include the payer in the card accessibility label', async () => {
