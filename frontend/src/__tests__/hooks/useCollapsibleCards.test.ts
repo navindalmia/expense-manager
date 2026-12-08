@@ -57,6 +57,13 @@ describe('useCollapsibleCards', () => {
     expect(setItem).toHaveBeenCalledWith(COMPACT_VIEW_STORAGE_KEY, 'true');
   });
 
+  it('should keep the new choice when saving it fails', async () => {
+    setItem.mockRejectedValueOnce(new Error('disk full'));
+    const { result } = renderHook(() => useCollapsibleCards());
+    await act(async () => { result.current.setCompact(true); });
+    expect(result.current.compact).toBe(true);
+  });
+
   it('should restore a stored compact choice on mount', async () => {
     store.set(COMPACT_VIEW_STORAGE_KEY, 'true');
     const { result } = renderHook(() => useCollapsibleCards());

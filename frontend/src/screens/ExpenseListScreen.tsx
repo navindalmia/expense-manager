@@ -281,6 +281,11 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
           accessible={true}
           accessibilityLabel={`${paidByLabel}, ${item.title}, ${currencyCode} ${item.amount.toFixed(2)}, your share: ${currencyCode} ${userShare.toFixed(2)}`}
           accessibilityRole="button"
+          accessibilityState={{ expanded: !collapsed }}
+          accessibilityActions={[{ name: 'toggleDetails', label: collapsed ? cardStrings.expandCard : cardStrings.collapseCard }]}
+          onAccessibilityAction={(event) => {
+            if (event.nativeEvent.actionName === 'toggleDetails') toggleCard(item.id);
+          }}
         >
           <View style={styles.expenseHeader}>
             <Text 
@@ -323,7 +328,11 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
               </Text>
               <TouchableOpacity
                 style={styles.cardToggle}
-                onPress={() => toggleCard(item.id)}
+                onPress={(event) => {
+                  // Keep the chevron tap from also opening the editor on web, where presses bubble.
+                  event?.stopPropagation?.();
+                  toggleCard(item.id);
+                }}
                 testID={`expense-toggle-${item.id}`}
                 accessible={true}
                 accessibilityRole="button"

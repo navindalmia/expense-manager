@@ -47,6 +47,8 @@ test.describe('Expense card shows who paid (issue #203)', () => {
     await expect(page.getByTestId(`expense-details-${id}`)).toBeVisible();
     await page.getByTestId(`expense-toggle-${id}`).click();
     await expect(page.getByTestId(`expense-details-${id}`)).toHaveCount(0);
+    // The chevron must not also trigger the card's tap-to-edit.
+    await expect(page.getByTestId('edit-expense-title-input')).toHaveCount(0);
     await expect(page.getByTestId('expense-list-screen')).toBeVisible();
     await page.getByTestId(`expense-toggle-${id}`).click();
     await expect(page.getByTestId(`expense-details-${id}`)).toBeVisible();

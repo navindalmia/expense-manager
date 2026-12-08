@@ -47,10 +47,11 @@ const expense = (id: number, payerId: number, payerName: string) => ({
   settled: false,
 });
 
+const mockNavigate = vi.fn();
 const renderScreen = (): HTMLElement =>
   render(
     React.createElement(ExpenseListScreen, {
-      navigation: { navigate: vi.fn(), setOptions: vi.fn(), addListener: vi.fn(() => vi.fn()) },
+      navigation: { navigate: mockNavigate, setOptions: vi.fn(), addListener: vi.fn(() => vi.fn()) },
       route: { params: { groupId: 1, groupName: 'Trip', groupCurrencyCode: 'GBP' } },
     } as unknown as React.ComponentProps<typeof ExpenseListScreen>),
   ).container;
@@ -67,6 +68,7 @@ describe('issue #203 expense card shows who paid', () => {
     cleanup();
     mockGetGroupExpenses.mockReset();
     store.clear();
+    mockNavigate.mockClear();
     mockGetGroupExpenses.mockResolvedValue([expense(1, 1, 'Me'), expense(2, 2, 'Alice')]);
   });
 
@@ -92,8 +94,12 @@ describe('issue #203 expense card shows who paid', () => {
   it('should show the middle rows by default and hide them when the card chevron is tapped', async () => {
     const c = renderScreen();
     await byId(c, 'expense-details-2');
-    fireEvent.click(await byId(c, 'expense-toggle-2'));
+    const toggle = await byId(c, 'expense-toggle-2');
+    expect(toggle.getAttribute('accessibilitylabel')).toBe('Hide details');
+    fireEvent.click(toggle);
     await waitFor(() => expect(c.querySelector('[testid="expense-details-2"]')).toBeNull());
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect((await byId(c, 'expense-toggle-2')).getAttribute('accessibilitylabel')).toBe('Show details');
     expect(c.querySelector('[testid="expense-details-1"]')).not.toBeNull();
     expect(c.querySelector('[testid="expense-your-share-2"]')).not.toBeNull();
   });
