@@ -109,11 +109,38 @@ export const styles = StyleSheet.create({
 
 
 
+  expenseAmountColumn: {
+    alignItems: 'flex-end',
+  },
   expensePaidBy: {
+    fontSize: 11,
+    color: '#888',
+    textAlign: 'right',
+    marginTop: 2,
+  },
+  expenseFooterRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  cardToggle: {
+    marginLeft: 8,
+    paddingHorizontal: 4,
+  },
+  cardToggleIcon: {
+    fontSize: 14,
+    color: '#666',
+  },
+  compactRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 4,
+  },
+  compactLabel: {
     fontSize: 13,
-    fontWeight: '600',
-    color: '#1a73e8',
-    marginBottom: 6,
+    color: '#666',
+    marginRight: 8,
   },
   expenseHeader: {
     flexDirection: 'row',

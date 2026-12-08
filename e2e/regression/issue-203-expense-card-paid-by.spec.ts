@@ -1,6 +1,7 @@
 /**
  * Real E2E for issue #203: each expense card on the Group Expenses screen
- * shows "Paid by <name>" at the top, "You" for the logged-in user.
+ * shows "paid by <name>" directly below the amount ("you" for the logged-in
+ * user), and its middle spend/status rows collapse via the card chevron.
  * Runs against live backend + Postgres + Expo web (see playwright.config.ts).
  */
 import { test, expect } from '@playwright/test';
@@ -14,7 +15,7 @@ async function login(page: import('@playwright/test').Page) {
 }
 
 test.describe('Expense card shows who paid (issue #203)', () => {
-  test('should show "Paid by You" on an expense the logged-in user paid', async ({ page }) => {
+  test('should show "paid by you" below the amount and collapse the middle rows on an expense the logged-in user paid', async ({ page }) => {
     const groupName = `E2E PaidBy Group ${Date.now()}`;
     await login(page);
 
@@ -36,6 +37,18 @@ test.describe('Expense card shows who paid (issue #203)', () => {
     await expect(page.getByTestId('expense-list-screen')).toBeVisible({ timeout: 10000 });
 
     const paidBy = page.locator('[data-testid^="expense-paid-by-"]').first();
-    await expect(paidBy).toHaveText('Paid by You', { timeout: 10000 });
+    await expect(paidBy).toHaveText('paid by you', { timeout: 10000 });
+    const id = ((await paidBy.getAttribute('data-testid')) ?? '').replace('expense-paid-by-', '');
+
+    const amountBox = await page.getByTestId(`expense-amount-${id}`).boundingBox();
+    const paidByBox = await paidBy.boundingBox();
+    expect(amountBox && paidByBox && paidByBox.y >= amountBox.y + amountBox.height - 1).toBeTruthy();
+
+    await expect(page.getByTestId(`expense-details-${id}`)).toBeVisible();
+    await page.getByTestId(`expense-toggle-${id}`).click();
+    await expect(page.getByTestId(`expense-details-${id}`)).toHaveCount(0);
+    await expect(page.getByTestId('expense-list-screen')).toBeVisible();
+    await page.getByTestId(`expense-toggle-${id}`).click();
+    await expect(page.getByTestId(`expense-details-${id}`)).toBeVisible();
   });
 });

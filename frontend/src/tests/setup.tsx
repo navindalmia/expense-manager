@@ -58,6 +58,9 @@ vi.mock('react-native', () => ({
     <input {...props} onChange={(e: any) => onChangeText?.(e.target.value)} />
   ),
   RefreshControl: () => null,
+  Switch: ({ value, onValueChange, ...props }: any) => (
+    <input type="checkbox" {...props} checked={!!value} onChange={(e: any) => onValueChange?.(e.target.checked)} />
+  ),
   ActivityIndicator: (props: any) => <div {...props}>loading</div>,
   StyleSheet: {
     create: (styles: any) => styles,

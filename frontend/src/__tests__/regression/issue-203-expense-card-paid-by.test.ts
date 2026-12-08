@@ -1,12 +1,13 @@
 /**
  * Regression for issue #203: expense cards on the Group Expenses screen did
  * not show who paid. Renders the real ExpenseListScreen and checks each card
- * shows "Paid by <name>" (or "Paid by You") above the title, and that the
- * card's screen-reader label includes it.
+ * shows "paid by <name>" (or "paid by you") directly below the amount, and
+ * that the card's screen-reader label includes it. Also covers the
+ * collapsible middle rows (per-card chevron and the "Compact view" switch).
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, cleanup, waitFor } from '@testing-library/react';
+import { render, cleanup, waitFor, fireEvent } from '@testing-library/react';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -17,6 +18,13 @@ vi.mock('@react-navigation/native', () => ({
   useFocusEffect: (cb: () => void) => React.useEffect(cb, [cb]),
 }));
 vi.mock('../../utils/logger', () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
+const { store } = vi.hoisted(() => ({ store: new Map<string, string>() }));
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: {
+    getItem: vi.fn(async (k: string) => store.get(k) ?? null),
+    setItem: vi.fn(async (k: string, v: string) => { store.set(k, v); }),
+  },
+}));
 vi.mock('../../i18n/resolveLocale', () => ({ isFrenchLocale: () => false }));
 
 import ExpenseListScreen from '../../screens/ExpenseListScreen';
@@ -58,29 +66,48 @@ describe('issue #203 expense card shows who paid', () => {
   beforeEach(() => {
     cleanup();
     mockGetGroupExpenses.mockReset();
+    store.clear();
     mockGetGroupExpenses.mockResolvedValue([expense(1, 1, 'Me'), expense(2, 2, 'Alice')]);
   });
 
-  it('should show "Paid by You" when the logged-in user paid', async () => {
+  it('should show "paid by you" when the logged-in user paid', async () => {
     const c = renderScreen();
-    expect((await byId(c, 'expense-paid-by-1')).textContent).toBe('Paid by You');
+    expect((await byId(c, 'expense-paid-by-1')).textContent).toBe('paid by you');
   });
 
   it('should show the payer name when another member paid', async () => {
     const c = renderScreen();
-    expect((await byId(c, 'expense-paid-by-2')).textContent).toBe('Paid by Alice');
+    expect((await byId(c, 'expense-paid-by-2')).textContent).toBe('paid by Alice');
   });
 
-  it('should render the paid-by line above the title on the card', async () => {
+  it('should render the paid-by line directly below the amount, not above the title', async () => {
     const c = renderScreen();
     const paidBy = await byId(c, 'expense-paid-by-2');
     const title = await byId(c, 'expense-title-2');
-    expect(paidBy.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const amount = await byId(c, 'expense-amount-2');
+    expect(amount.nextElementSibling).toBe(paidBy);
+    expect(title.compareDocumentPosition(paidBy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('should show the middle rows by default and hide them when the card chevron is tapped', async () => {
+    const c = renderScreen();
+    await byId(c, 'expense-details-2');
+    fireEvent.click(await byId(c, 'expense-toggle-2'));
+    await waitFor(() => expect(c.querySelector('[testid="expense-details-2"]')).toBeNull());
+    expect(c.querySelector('[testid="expense-details-1"]')).not.toBeNull();
+    expect(c.querySelector('[testid="expense-your-share-2"]')).not.toBeNull();
+  });
+
+  it('should collapse every card when Compact view is switched on', async () => {
+    const c = renderScreen();
+    fireEvent.click(await byId(c, 'compact-view-switch'));
+    await waitFor(() => expect(c.querySelector('[testid^="expense-details-"]')).toBeNull());
+    expect(store.get('expenseList.compactView')).toBe('true');
   });
 
   it('should include the payer in the card accessibility label', async () => {
     const c = renderScreen();
     const card = await byId(c, 'expense-item-2');
-    expect(card.getAttribute('accessibilitylabel')).toMatch(/^Paid by Alice, Expense 2/);
+    expect(card.getAttribute('accessibilitylabel')).toMatch(/^paid by Alice, Expense 2/);
   });
 });

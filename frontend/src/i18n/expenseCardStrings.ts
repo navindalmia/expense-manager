@@ -8,18 +8,27 @@ export interface ExpenseCardStrings {
   paidBy: (name: string) => string;
   you: string;
   unknownPayer: string;
+  compactView: string;
+  expandCard: string;
+  collapseCard: string;
 }
 
 const en: ExpenseCardStrings = {
-  paidBy: (name: string): string => `Paid by ${name}`,
-  you: 'You',
+  paidBy: (name: string): string => `paid by ${name}`,
+  you: 'you',
   unknownPayer: 'Unknown',
+  compactView: 'Compact view',
+  expandCard: 'Show details',
+  collapseCard: 'Hide details',
 };
 
 const fr: ExpenseCardStrings = {
-  paidBy: (name: string): string => `Payé par ${name}`,
+  paidBy: (name: string): string => `payé par ${name}`,
   you: 'vous',
   unknownPayer: 'Inconnu',
+  compactView: 'Vue compacte',
+  expandCard: 'Afficher les détails',
+  collapseCard: 'Masquer les détails',
 };
 
 export function getExpenseCardStrings(locale?: string): ExpenseCardStrings {
@@ -32,7 +41,7 @@ interface PayerRef {
 }
 
 /**
- * Builds the "Paid by X" label: "You" when the payer is the logged-in user,
+ * Builds the "paid by X" label: "you" when the payer is the logged-in user,
  * the payer's name otherwise, and a neutral fallback if the payer is missing.
  */
 export function formatPaidByLabel(

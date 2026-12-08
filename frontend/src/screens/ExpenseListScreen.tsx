@@ -13,6 +13,7 @@ import {
   FlatList,
   TouchableOpacity,
   RefreshControl,
+  Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -21,7 +22,8 @@ import { calculateUserExpenseShare } from '../utils/calculateUserExpenseShare';
 import { getErrorMessage } from '../utils/errorHandler';
 import { logger } from '../utils/logger';
 import { useAuth } from '../context/AuthContext';
-import { formatPaidByLabel } from '../i18n/expenseCardStrings';
+import { formatPaidByLabel, getExpenseCardStrings } from '../i18n/expenseCardStrings';
+import { useCollapsibleCards } from '../hooks/useCollapsibleCards';
 import { styles } from './ExpenseListScreen.styles';
 import type { Expense } from '../services/expenseService';
 import type { ExpenseListScreenProps } from '../types/navigation';
@@ -80,6 +82,10 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
   
   // Store primary currency from first expense or default
   const [currencyPreference, setCurrencyPreference] = useState<string>('GBP');
+
+  // Collapse state for each card's middle (spend / status) rows
+  const { compact, setCompact, isCollapsed, toggleCard } = useCollapsibleCards();
+  const cardStrings = getExpenseCardStrings();
 
   /**
    * Calculate user's share of an expense based on split type and their role.
@@ -256,6 +262,8 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
 
       // Cumulative balance: positive = owed to user, negative = user owes
       const cumulativeBalance = cumulativeUserPaid - cumulativeUserShare;
+      const paidByLabel = formatPaidByLabel(item.paidBy, currentUser?.id, cardStrings);
+      const collapsed = isCollapsed(item.id);
 
       return (
         <TouchableOpacity
@@ -271,17 +279,9 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
           }}
           testID={`expense-item-${item.id}`}
           accessible={true}
-          accessibilityLabel={`${formatPaidByLabel(item.paidBy, currentUser?.id)}, ${item.title}, ${currencyCode} ${item.amount.toFixed(2)}, your share: ${currencyCode} ${userShare.toFixed(2)}`}
+          accessibilityLabel={`${paidByLabel}, ${item.title}, ${currencyCode} ${item.amount.toFixed(2)}, your share: ${currencyCode} ${userShare.toFixed(2)}`}
           accessibilityRole="button"
         >
-          <Text
-            style={styles.expensePaidBy}
-            numberOfLines={1}
-            testID={`expense-paid-by-${item.id}`}
-          >
-            {formatPaidByLabel(item.paidBy, currentUser?.id)}
-          </Text>
-
           <View style={styles.expenseHeader}>
             <Text 
               style={styles.expenseTitle}
@@ -290,12 +290,21 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
             >
               {item.title}
             </Text>
-            <Text 
-              style={styles.expenseAmount}
-              testID={`expense-amount-${item.id}`}
-            >
-              {currencyCode} {item.amount.toFixed(2)}
-            </Text>
+            <View style={styles.expenseAmountColumn}>
+              <Text 
+                style={styles.expenseAmount}
+                testID={`expense-amount-${item.id}`}
+              >
+                {currencyCode} {item.amount.toFixed(2)}
+              </Text>
+              <Text
+                style={styles.expensePaidBy}
+                numberOfLines={1}
+                testID={`expense-paid-by-${item.id}`}
+              >
+                {paidByLabel}
+              </Text>
+            </View>
           </View>
 
           <View style={styles.expenseFooter}>
@@ -305,16 +314,32 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
             >
               {new Date(item.expenseDate).toLocaleDateString()}
             </Text>
-            <Text 
-              style={styles.expenseCategory}
-              testID={`expense-category-${item.id}`}
-            >
-              {item.category?.label || 'N/A'}
-            </Text>
+            <View style={styles.expenseFooterRight}>
+              <Text 
+                style={styles.expenseCategory}
+                testID={`expense-category-${item.id}`}
+              >
+                {item.category?.label || 'N/A'}
+              </Text>
+              <TouchableOpacity
+                style={styles.cardToggle}
+                onPress={() => toggleCard(item.id)}
+                testID={`expense-toggle-${item.id}`}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={collapsed ? cardStrings.expandCard : cardStrings.collapseCard}
+                accessibilityState={{ expanded: !collapsed }}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Text style={styles.cardToggleIcon}>{collapsed ? '▾' : '▴'}</Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
           {/* 5 Required Metrics Section - 2 Column Layout */}
           <View style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#e0e0e0' }}>
+            {!collapsed && (
+            <View testID={`expense-details-${item.id}`}>
             {/* Column Headers - Centered */}
             <View style={{ flexDirection: 'row', marginBottom: 8 }}>
               <View style={{ flex: 1, paddingRight: 8, alignItems: 'center' }}>
@@ -356,6 +381,8 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
                 </Text>
               </View>
             </View>
+            </View>
+            )}
 
             {/* Row 3: Your Share (spans full width, left-aligned label, right-aligned amount) */}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6 }}>
@@ -380,7 +407,7 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
         </TouchableOpacity>
       );
     },
-    [navigation, groupId, groupName, params.groupCurrencyCode, expenses, currentUser?.id, calculateUserShare]
+    [navigation, groupId, groupName, params.groupCurrencyCode, expenses, currentUser?.id, calculateUserShare, isCollapsed, toggleCard, cardStrings]
   );
 
   /**
@@ -538,8 +565,21 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
         </TouchableOpacity>
       )}
 
+      {expenses.length > 0 && (
+        <View style={styles.compactRow}>
+          <Text style={styles.compactLabel}>{cardStrings.compactView}</Text>
+          <Switch
+            value={compact}
+            onValueChange={setCompact}
+            testID="compact-view-switch"
+            accessibilityLabel={cardStrings.compactView}
+          />
+        </View>
+      )}
+
       <FlatList
         data={expenses}
+        extraData={isCollapsed}
         renderItem={renderExpenseItem}
         keyExtractor={(item) => item.id.toString()}
         ListEmptyComponent={renderEmptyState}
