@@ -109,6 +109,12 @@ export const styles = StyleSheet.create({
 
 
 
+  expensePaidBy: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#1a73e8',
+    marginBottom: 6,
+  },
   expenseHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',

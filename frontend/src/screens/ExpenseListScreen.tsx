@@ -21,6 +21,7 @@ import { calculateUserExpenseShare } from '../utils/calculateUserExpenseShare';
 import { getErrorMessage } from '../utils/errorHandler';
 import { logger } from '../utils/logger';
 import { useAuth } from '../context/AuthContext';
+import { formatPaidByLabel } from '../i18n/expenseCardStrings';
 import { styles } from './ExpenseListScreen.styles';
 import type { Expense } from '../services/expenseService';
 import type { ExpenseListScreenProps } from '../types/navigation';
@@ -273,6 +274,14 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
           accessibilityLabel={`${item.title}, ${currencyCode} ${item.amount.toFixed(2)}, your share: ${currencyCode} ${userShare.toFixed(2)}`}
           accessibilityRole="button"
         >
+          <Text
+            style={styles.expensePaidBy}
+            numberOfLines={1}
+            testID={`expense-paid-by-${item.id}`}
+          >
+            {formatPaidByLabel(item.paidBy, currentUser?.id)}
+          </Text>
+
           <View style={styles.expenseHeader}>
             <Text 
               style={styles.expenseTitle}
