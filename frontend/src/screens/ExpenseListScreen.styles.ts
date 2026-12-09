@@ -184,13 +184,17 @@ export const styles = StyleSheet.create({
 
   expenseFooter: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     alignItems: 'center',
   },
 
-  expenseDate: {
-    fontSize: 12,
-    color: '#999',
+  dateHeader: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#666',
+    paddingTop: 12,
+    paddingBottom: 6,
+    paddingHorizontal: 4,
   },
 
   expenseCategory: {

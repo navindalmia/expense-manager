@@ -49,6 +49,19 @@ vi.mock('react-native', () => ({
       ))}
     </div>
   ),
+  SectionList: ({ sections, renderItem, renderSectionHeader, ListEmptyComponent, ...props }: any) => (
+    <div {...props}>
+      {sections?.length === 0 && ListEmptyComponent ? <ListEmptyComponent /> : null}
+      {sections?.map((section: any, sIdx: number) => (
+        <div key={section.key ?? sIdx}>
+          {renderSectionHeader?.({ section })}
+          {section.data.map((item: any, idx: number) => (
+            <div key={idx}>{renderItem({ item, index: idx, section })}</div>
+          ))}
+        </div>
+      ))}
+    </div>
+  ),
   TouchableOpacity: ({ children, onPress, disabled, ...props }: any) => (
     <button {...props} onClick={disabled ? undefined : onPress} disabled={disabled}>
       {children}

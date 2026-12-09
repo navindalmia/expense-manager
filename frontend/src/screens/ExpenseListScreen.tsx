@@ -6,11 +6,11 @@
  * Provides navigation to create and manage expenses.
  */
 
-import React, { useState, useEffect, useCallback, memo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, memo, useRef } from 'react';
 import {
   View,
   Text,
-  FlatList,
+  SectionList,
   TouchableOpacity,
   RefreshControl,
   Switch,
@@ -24,6 +24,7 @@ import { logger } from '../utils/logger';
 import { useAuth } from '../context/AuthContext';
 import { formatPaidByLabel, getExpenseCardStrings } from '../i18n/expenseCardStrings';
 import { useCollapsibleCards } from '../hooks/useCollapsibleCards';
+import { groupExpensesByDay, type ExpenseDaySection } from '../utils/groupExpensesByDay';
 import { styles } from './ExpenseListScreen.styles';
 import type { Expense } from '../services/expenseService';
 import type { ExpenseListScreenProps } from '../types/navigation';
@@ -304,12 +305,6 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
           </View>
 
           <View style={styles.expenseFooter}>
-            <Text 
-              style={styles.expenseDate}
-              testID={`expense-date-${item.id}`}
-            >
-              {new Date(item.expenseDate).toLocaleDateString()}
-            </Text>
             <View style={styles.expenseFooterRight}>
               <Text
                 style={styles.expenseCategory}
@@ -444,6 +439,17 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
    * Wrapped in useCallback to prevent recreation on every render.
    * Includes button to add first expense.
    */
+  const sections = useMemo(() => groupExpensesByDay(expenses), [expenses]);
+
+  const renderSectionHeader = useCallback(
+    ({ section }: { section: ExpenseDaySection }) => (
+      <Text style={styles.dateHeader} testID={`date-header-${section.key}`} accessibilityRole="header">
+        {section.title}
+      </Text>
+    ),
+    [],
+  );
+
   const renderEmptyState = useCallback(
     () => (
       <View 
@@ -582,10 +588,12 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
         </View>
       )}
 
-      <FlatList
-        data={expenses}
+      <SectionList
+        sections={sections}
         extraData={isCollapsed}
         renderItem={renderExpenseItem}
+        renderSectionHeader={renderSectionHeader}
+        stickySectionHeadersEnabled={false}
         keyExtractor={(item) => item.id.toString()}
         ListEmptyComponent={renderEmptyState}
         refreshControl={
