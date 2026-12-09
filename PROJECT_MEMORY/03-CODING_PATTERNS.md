@@ -215,6 +215,38 @@ disabled={isFutureDate(day, month, year)}
 
 ---
 
+## Standards first: data types and conventions
+
+Before deciding a data type, column, format or convention, find and follow the relevant international standard or established best practice. Do not reinvent the wheel. Record the decision.
+
+| Concern | Standard / rule |
+|---|---|
+| Money | Never float. Integer minor units or exact `DECIMAL`/`NUMERIC`. ISO 4217 codes and per-currency minor-unit digits (JPY 0, USD 2, KWD 3). One rounding point. Shares must sum exactly to the total. |
+| Timestamps | ISO 8601 / RFC 3339. Store UTC with timezone (`timestamptz`). |
+| Date-only values | `DATE`, not a midnight timestamp. |
+| Currency codes | ISO 4217 (alphabetic) |
+| Country | ISO 3166-1 (alpha-2) |
+| Language / locale | BCP 47 tags (ISO 639 language subtag), e.g. `en`, `fr-CA` |
+| Phone numbers | E.164 (`+14165550123`) |
+| Email | RFC 5322 basic syntax check plus verification by link; verification is the real validation. |
+| Identifiers | UUID/ULID, not serial, wherever enumeration matters. Never expose sequential ids there. |
+| Percentages / ratios | Store as exact decimal or basis points; state the unit in the column name. |
+| Text | UTF-8 everywhere; normalise (NFC) before compare/store. |
+| Passwords | bcrypt or argon2, per OWASP Password Storage guidance. |
+| Money formatting | `Intl.NumberFormat` with the ISO 4217 currency and user locale; no hand-built strings. |
+
+### Process rules
+
+1. Before adding or changing a column, type, API field or format, name the applicable standard in the PR description and the `/ce-plan`.
+2. If no standard applies, say so explicitly.
+3. Use a well-maintained library (e.g. a decimal/money library) rather than hand-rolled maths, unless justified in the PR.
+4. Single source of truth: the backend computes derived money values; the frontend only displays them (form live preview excepted).
+5. Any change touching existing data (migrations, money, dates) must be verified against a COPY of real data (staging and a read-only copy of the owner's prod data, never the live DB), comparing before/after totals. Write characterisation tests first and have a reversible plan.
+
+First application: issue #207.
+
+---
+
 ## 💰 SPLIT CALCULATIONS
 
 See [07-SPLIT_ARRAY_ARCHITECTURE.md](./07-SPLIT_ARRAY_ARCHITECTURE.md) for the current split array storage format and initialization-order guard — the version of this content that used to live here was out of date (used a `+1`-for-payer divisor formula that was since corrected to divide by `splitWithIds.length` directly).
