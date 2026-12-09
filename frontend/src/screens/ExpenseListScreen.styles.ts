@@ -251,7 +251,13 @@ export const styles = StyleSheet.create({
   },
 
   expenseCategory: {
+    fontSize: 12,
     color: '#666',
+    backgroundColor: '#f0f0f0',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 4,
+    alignSelf: 'flex-start',
     marginBottom: 8,
   },
 

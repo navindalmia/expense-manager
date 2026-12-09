@@ -51,11 +51,10 @@ test.describe('Expense card shows who paid (issue #203)', () => {
     await expect(page.getByTestId('summary-card-collapsed')).toBeVisible();
     await expect(page.getByTestId('expense-list-screen')).toBeVisible();
     await expect(page.getByText('Tap to see settlement breakdown')).toHaveCount(0);
-    // The expanded choice persists across a reload.
+    // Expand again, then collapse. Persistence across relaunch is covered by the usePersistedBoolean
+    // unit tests: a web reload returns to Home, not this screen, so it cannot be asserted here.
     await page.getByTestId('summary-toggle').click();
     await expect(page.getByTestId('summary-card')).toBeVisible();
-    await page.reload();
-    await expect(page.getByTestId('summary-card')).toBeVisible({ timeout: 15000 });
     await page.getByTestId('summary-toggle').click();
     await expect(page.getByTestId('summary-card-collapsed')).toBeVisible();
 
@@ -85,6 +84,8 @@ test.describe('Expense card shows who paid (issue #203)', () => {
     await page.getByTestId(`expense-toggle-${id}`).click();
     await expect(page.getByTestId(`expense-details-${id}`)).toBeVisible();
     await expect(page.getByTestId(`expense-category-${id}`)).toBeVisible();
+    // Category stays a pill (grey background), not bare text.
+    await expect(page.getByTestId(`expense-category-${id}`)).toHaveCSS('background-color', 'rgb(240, 240, 240)');
     // The chevron must not also trigger the card's tap-to-edit.
     await expect(page.getByTestId('edit-expense-title-input')).toHaveCount(0);
     await expect(page.getByTestId('expense-list-screen')).toBeVisible();
