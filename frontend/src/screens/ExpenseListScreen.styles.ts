@@ -7,6 +7,17 @@
 
 import { StyleSheet } from 'react-native';
 
+// Shared small grey pill look (category chip and paid-by pill).
+export const pillStyle = {
+  fontSize: 12,
+  color: '#666',
+  backgroundColor: '#f0f0f0',
+  paddingHorizontal: 8,
+  paddingVertical: 2,
+  borderRadius: 4,
+  alignSelf: 'flex-start',
+} as const;
+
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -171,11 +182,9 @@ export const styles = StyleSheet.create({
     paddingTop: 6,
   },
   paidByText: {
-    flex: 1,
+    ...pillStyle,
     flexShrink: 1,
     marginRight: 8,
-    fontSize: 12,
-    color: '#888',
   },
   yourShareText: {
     flexShrink: 0,
@@ -251,13 +260,7 @@ export const styles = StyleSheet.create({
   },
 
   expenseCategory: {
-    fontSize: 12,
-    color: '#666',
-    backgroundColor: '#f0f0f0',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 4,
-    alignSelf: 'flex-start',
+    ...pillStyle,
     marginBottom: 8,
   },
 

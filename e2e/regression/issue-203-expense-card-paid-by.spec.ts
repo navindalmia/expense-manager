@@ -68,6 +68,8 @@ test.describe('Expense card shows who paid (issue #203)', () => {
     expect(shareBox && paidByBox).toBeTruthy();
     expect(Math.abs((shareBox!.y + shareBox!.height / 2) - (paidByBox!.y + paidByBox!.height / 2))).toBeLessThan(4);
     expect(paidByBox!.x).toBeLessThan(shareBox!.x);
+    // Paid by is a pill (grey background), like the category chip.
+    await expect(paidBy).toHaveCSS('background-color', 'rgb(240, 240, 240)');
     // Category is hidden while collapsed.
     await expect(page.getByTestId(`expense-category-${id}`)).toHaveCount(0);
 

@@ -83,6 +83,18 @@ describe('issue #203 expense card shows who paid', () => {
     expect((await byId(c, 'expense-paid-by-2')).textContent).toBe('paid by Alice');
   });
 
+  it('should style paid-by as the shared grey pill that truncates and never pushes "Your share" off', async () => {
+    const { styles, pillStyle } = await import('../../screens/ExpenseListScreen.styles');
+    expect(styles.paidByText.backgroundColor).toBe('#f0f0f0');
+    expect(styles.paidByText.paddingHorizontal).toBe(8);
+    expect(styles.paidByText.paddingVertical).toBe(2);
+    expect(styles.paidByText.borderRadius).toBe(4);
+    expect(styles.paidByText.alignSelf).toBe('flex-start');
+    expect(styles.paidByText.flexShrink).toBe(1);
+    expect(styles.expenseCategory.backgroundColor).toBe(pillStyle.backgroundColor);
+    expect(styles.yourShareText.flexShrink).toBe(0);
+  });
+
   it('should render paid-by on the last line, left of "Your share", with the category hidden while collapsed', async () => {
     const c = renderScreen();
     const row = await byId(c, 'expense-share-row-2');
