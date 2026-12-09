@@ -181,10 +181,23 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: 6,
   },
-  paidByText: {
-    ...pillStyle,
+  paidByGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
     flexShrink: 1,
     marginRight: 8,
+  },
+  // Only the "Paid by" label gets the pill background; the name is plain text.
+  paidByLabel: {
+    ...pillStyle,
+    flexShrink: 0,
+  },
+  paidByName: {
+    flexShrink: 1,
+    marginLeft: 6,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#444',
   },
   yourShareText: {
     flexShrink: 0,

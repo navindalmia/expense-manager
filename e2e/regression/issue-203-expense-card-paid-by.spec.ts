@@ -1,6 +1,6 @@
 /**
  * Real E2E for issue #203: each expense card on the Group Expenses screen
- * shows "paid by <name>" on the last card line, left of "Your share" ("you" for the logged-in
+ * shows "Paid by <name>" on the last card line, left of "Your share" ("you" for the logged-in
  * user), and its middle spend/status rows collapse via the card chevron.
  * Runs against live backend + Postgres + Expo web (see playwright.config.ts).
  */
@@ -17,7 +17,7 @@ async function login(page: import('@playwright/test').Page) {
 }
 
 test.describe('Expense card shows who paid (issue #203)', () => {
-  test('should show "paid by you" on the last line and start collapsed on an expense the logged-in user paid', async ({ page }) => {
+  test('should show "Paid by you" on the last line and start collapsed on an expense the logged-in user paid', async ({ page }) => {
     const groupName = `E2E PaidBy Group ${Date.now()}`;
     await login(page);
 
@@ -59,7 +59,7 @@ test.describe('Expense card shows who paid (issue #203)', () => {
     await expect(page.getByTestId('summary-card-collapsed')).toBeVisible();
 
     const paidBy = page.locator('[data-testid^="expense-paid-by-"]').first();
-    await expect(paidBy).toHaveText('paid by you', { timeout: 10000 });
+    await expect(paidBy).toHaveText(/^Paid by\s*you$/, { timeout: 10000 });
     const id = ((await paidBy.getAttribute('data-testid')) ?? '').replace('expense-paid-by-', '');
 
     // Same line as "Your share", paid by on the left and the share on the right.
@@ -68,8 +68,13 @@ test.describe('Expense card shows who paid (issue #203)', () => {
     expect(shareBox && paidByBox).toBeTruthy();
     expect(Math.abs((shareBox!.y + shareBox!.height / 2) - (paidByBox!.y + paidByBox!.height / 2))).toBeLessThan(4);
     expect(paidByBox!.x).toBeLessThan(shareBox!.x);
-    // Paid by is a pill (grey background), like the category chip.
-    await expect(paidBy).toHaveCSS('background-color', 'rgb(240, 240, 240)');
+    // Only the "Paid by" label is a pill (grey background); the name is plain text.
+    const label = page.locator(`[data-testid="expense-paid-by-label-${id}"]`);
+    const name = page.locator(`[data-testid="expense-paid-by-name-${id}"]`);
+    await expect(label).toHaveText('Paid by');
+    await expect(name).toHaveText('you');
+    await expect(label).toHaveCSS('background-color', 'rgb(240, 240, 240)');
+    await expect(name).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     // Category is hidden while collapsed.
     await expect(page.getByTestId(`expense-category-${id}`)).toHaveCount(0);
 

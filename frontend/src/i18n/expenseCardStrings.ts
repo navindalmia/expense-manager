@@ -6,6 +6,7 @@ import { isFrenchLocale } from './resolveLocale';
 
 export interface ExpenseCardStrings {
   paidBy: (name: string) => string;
+  paidByLabel: string;
   you: string;
   yourShare: string;
   unknownPayer: string;
@@ -40,7 +41,8 @@ export function formatBalance(balance: number, currency: string, strings: Expens
 }
 
 const en: ExpenseCardStrings = {
-  paidBy: (name: string): string => `paid by ${name}`,
+  paidBy: (name: string): string => `Paid by ${name}`,
+  paidByLabel: 'Paid by',
   you: 'you',
   yourShare: 'Your share',
   unknownPayer: 'Unknown',
@@ -59,7 +61,8 @@ const en: ExpenseCardStrings = {
 };
 
 const fr: ExpenseCardStrings = {
-  paidBy: (name: string): string => `payé par ${name}`,
+  paidBy: (name: string): string => `Payé par ${name}`,
+  paidByLabel: 'Payé par',
   you: 'vous',
   yourShare: 'Votre part',
   unknownPayer: 'Inconnu',
@@ -86,17 +89,23 @@ interface PayerRef {
   name?: string | null;
 }
 
-/**
- * Builds the "paid by X" label: "you" when the payer is the logged-in user,
- * the payer's name otherwise, and a neutral fallback if the payer is missing.
- */
+/** The payer part only: "you" for the logged-in user, the name otherwise, or a neutral fallback. */
+export function formatPayerName(
+  paidBy: PayerRef | null | undefined,
+  currentUserId: number | undefined,
+  strings: ExpenseCardStrings = getExpenseCardStrings(),
+): string {
+  if (!paidBy) return strings.unknownPayer;
+  if (currentUserId !== undefined && paidBy.id === currentUserId) return strings.you;
+  const name = paidBy.name?.trim();
+  return name ? name : strings.unknownPayer;
+}
+
+/** Full "Paid by X" text (used for the accessibility label). */
 export function formatPaidByLabel(
   paidBy: PayerRef | null | undefined,
   currentUserId: number | undefined,
   strings: ExpenseCardStrings = getExpenseCardStrings(),
 ): string {
-  if (!paidBy) return strings.paidBy(strings.unknownPayer);
-  if (currentUserId !== undefined && paidBy.id === currentUserId) return strings.paidBy(strings.you);
-  const name = paidBy.name?.trim();
-  return strings.paidBy(name ? name : strings.unknownPayer);
+  return strings.paidBy(formatPayerName(paidBy, currentUserId, strings));
 }

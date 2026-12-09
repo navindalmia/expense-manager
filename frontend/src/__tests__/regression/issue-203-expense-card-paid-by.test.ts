@@ -1,7 +1,7 @@
 /**
  * Regression for issue #203: expense cards on the Group Expenses screen did
  * not show who paid. Renders the real ExpenseListScreen and checks each card
- * shows "paid by <name>" (or "paid by you") on the last card line
+ * shows "Paid by <name>" (or "Paid by you") on the last card line
  * (left of "Your share"), and
  * that the card's screen-reader label includes it. Also covers the
  * collapsible middle rows (per-card chevron and the "Compact view" switch).
@@ -73,24 +73,29 @@ describe('issue #203 expense card shows who paid', () => {
     mockGetGroupExpenses.mockResolvedValue([expense(1, 1, 'Me'), expense(2, 2, 'Alice')]);
   });
 
-  it('should show "paid by you" when the logged-in user paid', async () => {
+  it('should show "Paid by you" when the logged-in user paid', async () => {
     const c = renderScreen();
-    expect((await byId(c, 'expense-paid-by-1')).textContent).toBe('paid by you');
+    expect((await byId(c, 'expense-paid-by-label-1')).textContent).toBe('Paid by');
+    expect((await byId(c, 'expense-paid-by-name-1')).textContent).toBe('you');
   });
 
   it('should show the payer name when another member paid', async () => {
     const c = renderScreen();
-    expect((await byId(c, 'expense-paid-by-2')).textContent).toBe('paid by Alice');
+    expect((await byId(c, 'expense-paid-by-label-2')).textContent).toBe('Paid by');
+    expect((await byId(c, 'expense-paid-by-name-2')).textContent).toBe('Alice');
   });
 
-  it('should style paid-by as the shared grey pill that truncates and never pushes "Your share" off', async () => {
+  it('should style paid-by as the shared grey pill on the label only (name plain) and truncates and never pushes "Your share" off', async () => {
     const { styles, pillStyle } = await import('../../screens/ExpenseListScreen.styles');
-    expect(styles.paidByText.backgroundColor).toBe('#f0f0f0');
-    expect(styles.paidByText.paddingHorizontal).toBe(8);
-    expect(styles.paidByText.paddingVertical).toBe(2);
-    expect(styles.paidByText.borderRadius).toBe(4);
-    expect(styles.paidByText.alignSelf).toBe('flex-start');
-    expect(styles.paidByText.flexShrink).toBe(1);
+    expect(styles.paidByLabel.backgroundColor).toBe('#f0f0f0');
+    expect(styles.paidByLabel.paddingHorizontal).toBe(8);
+    expect(styles.paidByLabel.paddingVertical).toBe(2);
+    expect(styles.paidByLabel.borderRadius).toBe(4);
+    expect(styles.paidByName).not.toHaveProperty('backgroundColor');
+    expect(styles.paidByName.flexShrink).toBe(1);
+    expect(styles.paidByName.fontWeight).toBe('600');
+    expect(styles.paidByName.color).toBe('#444');
+    expect(styles.paidByGroup.flexShrink).toBe(1);
     expect(styles.expenseCategory.backgroundColor).toBe(pillStyle.backgroundColor);
     expect(styles.yourShareText.flexShrink).toBe(0);
   });
@@ -104,7 +109,7 @@ describe('issue #203 expense card shows who paid', () => {
     expect(share.parentElement).toBe(row);
     expect(paidBy.nextElementSibling).toBe(share);
     expect(share.textContent).toMatch(/^Your share:\s*GBP 15\.00$/);
-    expect(paidBy.getAttribute('numberoflines')).toBe('1');
+    expect((await byId(c, 'expense-paid-by-name-2')).getAttribute('numberoflines')).toBe('1');
     expect(row.contains(await byId(c, 'expense-toggle-2'))).toBe(false);
     // Visible while the card is collapsed.
     expect(c.querySelector('[testid="expense-details-2"]')).toBeNull();
@@ -157,7 +162,7 @@ describe('issue #203 expense card shows who paid', () => {
   it('should include the payer in the card accessibility label', async () => {
     const c = renderScreen();
     const card = await byId(c, 'expense-item-2');
-    expect(card.getAttribute('accessibilitylabel')).toMatch(/^paid by Alice, Expense 2/);
+    expect(card.getAttribute('accessibilitylabel')).toMatch(/^Paid by Alice, Expense 2/);
   });
 
   it('should toggle details from the toggleDetails accessibility action', async () => {

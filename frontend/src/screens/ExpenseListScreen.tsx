@@ -22,7 +22,7 @@ import { calculateUserExpenseShare } from '../utils/calculateUserExpenseShare';
 import { getErrorMessage } from '../utils/errorHandler';
 import { logger } from '../utils/logger';
 import { useAuth } from '../context/AuthContext';
-import { formatBalance, formatPaidByLabel, getExpenseCardStrings } from '../i18n/expenseCardStrings';
+import { formatBalance, formatPaidByLabel, formatPayerName, getExpenseCardStrings } from '../i18n/expenseCardStrings';
 import { useCollapsibleCards } from '../hooks/useCollapsibleCards';
 import { useSummaryCardExpanded } from '../hooks/useSummaryCardExpanded';
 import { groupExpensesByDay, compareExpensesNewestFirst, type ExpenseDaySection } from '../utils/groupExpensesByDay';
@@ -250,6 +250,7 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
       // Cumulative balance: positive = owed to user, negative = user owes
       const cumulativeBalance = cumulativeUserPaid - cumulativeUserShare;
       const paidByLabel = formatPaidByLabel(item.paidBy, currentUser?.id, cardStrings);
+      const payerName = formatPayerName(item.paidBy, currentUser?.id, cardStrings);
       const collapsed = isCollapsed(item.id);
 
       return (
@@ -363,13 +364,18 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
 
             {/* Last line: paid by (left, truncates) and Your share (right, never shrinks) */}
             <View style={styles.shareRow} testID={`expense-share-row-${item.id}`}>
-              <Text
-                style={styles.paidByText}
-                numberOfLines={1}
-                testID={`expense-paid-by-${item.id}`}
-              >
-                {paidByLabel}
-              </Text>
+              <View style={styles.paidByGroup} testID={`expense-paid-by-${item.id}`}>
+                <Text style={styles.paidByLabel} testID={`expense-paid-by-label-${item.id}`}>
+                  {cardStrings.paidByLabel}
+                </Text>
+                <Text
+                  style={styles.paidByName}
+                  numberOfLines={1}
+                  testID={`expense-paid-by-name-${item.id}`}
+                >
+                  {payerName}
+                </Text>
+              </View>
               <Text style={styles.yourShareText} testID={`expense-share-label-${item.id}`}>
                 {cardStrings.yourShare}:{' '}
                 <Text testID={`expense-your-share-${item.id}`}>
