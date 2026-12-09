@@ -38,6 +38,17 @@ test.describe('Expense card shows who paid (issue #203)', () => {
     await page.getByTestId('edit-expense-save-button').click();
     await expect(page.getByTestId('expense-list-screen')).toBeVisible({ timeout: 10000 });
 
+    // The blue summary starts collapsed to one balance line; the chevron expands it (44x44 target).
+    await expect(page.getByTestId('summary-card-collapsed')).toBeVisible();
+    await expect(page.getByTestId('summary-card')).toHaveCount(0);
+    const sumToggle = await page.getByTestId('summary-toggle').boundingBox();
+    expect(sumToggle!.width).toBeGreaterThanOrEqual(44);
+    expect(sumToggle!.height).toBeGreaterThanOrEqual(44);
+    await page.getByTestId('summary-toggle').click();
+    await expect(page.getByTestId('summary-card')).toContainText('Tap to see settlement breakdown');
+    await page.getByTestId('summary-toggle').click();
+    await expect(page.getByTestId('summary-card-collapsed')).toBeVisible();
+
     const paidBy = page.locator('[data-testid^="expense-paid-by-"]').first();
     await expect(paidBy).toHaveText('paid by you', { timeout: 10000 });
     const id = ((await paidBy.getAttribute('data-testid')) ?? '').replace('expense-paid-by-', '');

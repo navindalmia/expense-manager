@@ -158,4 +158,35 @@ describe('issue #203 expense card shows who paid', () => {
     onAction({ nativeEvent: { actionName: 'toggleDetails' } });
     await byId(c, 'expense-details-2');
   });
+
+  it('should start with the summary card collapsed to a one-line balance with a 44x44 chevron', async () => {
+    const c = renderScreen();
+    const row = await byId(c, 'summary-collapsed-row');
+    expect(row.textContent).toContain('Balance');
+    expect(row.textContent).toMatch(/Owe[d]? GBP/);
+    expect(c.querySelector('[testid="summary-card"]')).toBeNull();
+    expect(c.textContent).not.toContain('settlement breakdown');
+    const { styles } = await import('../../screens/ExpenseListScreen.styles');
+    expect(styles.summaryToggle.minWidth).toBeGreaterThanOrEqual(44);
+    expect(styles.summaryToggle.minHeight).toBeGreaterThanOrEqual(44);
+  });
+
+  it('should expand the summary from the collapsed line, keep the settlement link, persist, and collapse again', async () => {
+    const c = renderScreen();
+    fireEvent.click(await byId(c, 'summary-collapsed-row'));
+    const card = await byId(c, 'summary-card');
+    expect(card.textContent).toContain('Tap to see settlement breakdown');
+    expect(store.get('expenseList.summaryExpanded')).toBe('true');
+    fireEvent.click(card);
+    expect(mockNavigate).toHaveBeenCalledWith('Settlement', expect.objectContaining({ groupId: 1 }));
+    fireEvent.click(await byId(c, 'summary-toggle'));
+    await byId(c, 'summary-card-collapsed');
+    expect(store.get('expenseList.summaryExpanded')).toBe('false');
+  });
+
+  it('should open expanded when the saved summary preference is expanded', async () => {
+    store.set('expenseList.summaryExpanded', 'true');
+    const c = renderScreen();
+    await byId(c, 'summary-card');
+  });
 });

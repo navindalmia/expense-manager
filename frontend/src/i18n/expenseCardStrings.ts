@@ -12,6 +12,11 @@ export interface ExpenseCardStrings {
   compactView: string;
   expandCard: string;
   collapseCard: string;
+  expandSummary: string;
+  collapseSummary: string;
+  balance: string;
+  owed: string;
+  owe: string;
 }
 
 const en: ExpenseCardStrings = {
@@ -22,6 +27,11 @@ const en: ExpenseCardStrings = {
   compactView: 'Compact view',
   expandCard: 'Show details',
   collapseCard: 'Hide details',
+  expandSummary: 'Show summary',
+  collapseSummary: 'Hide summary',
+  balance: 'Balance',
+  owed: 'Owed',
+  owe: 'Owe',
 };
 
 const fr: ExpenseCardStrings = {
@@ -32,6 +42,11 @@ const fr: ExpenseCardStrings = {
   compactView: 'Vue compacte',
   expandCard: 'Afficher les détails',
   collapseCard: 'Masquer les détails',
+  expandSummary: 'Afficher le résumé',
+  collapseSummary: 'Masquer le résumé',
+  balance: 'Solde',
+  owed: 'On vous doit',
+  owe: 'Vous devez',
 };
 
 export function getExpenseCardStrings(locale?: string): ExpenseCardStrings {

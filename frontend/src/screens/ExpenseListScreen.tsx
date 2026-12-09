@@ -24,6 +24,7 @@ import { logger } from '../utils/logger';
 import { useAuth } from '../context/AuthContext';
 import { formatPaidByLabel, getExpenseCardStrings } from '../i18n/expenseCardStrings';
 import { useCollapsibleCards } from '../hooks/useCollapsibleCards';
+import { useSummaryCardExpanded } from '../hooks/useSummaryCardExpanded';
 import { groupExpensesByDay, compareExpensesNewestFirst, type ExpenseDaySection } from '../utils/groupExpensesByDay';
 import { styles } from './ExpenseListScreen.styles';
 import type { Expense } from '../services/expenseService';
@@ -86,6 +87,7 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
 
   // Collapse state for each card's middle (spend / status) rows
   const { compact, setCompact, isCollapsed, toggleCard } = useCollapsibleCards();
+  const { expanded: summaryExpanded, setExpanded: setSummaryExpanded } = useSummaryCardExpanded();
   const cardStrings = getExpenseCardStrings();
 
   /**
@@ -476,6 +478,7 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
   return (
     <SafeAreaView
       style={styles.container}
+      edges={['left', 'right', 'bottom']}
       testID="expense-list-screen"
     >
       <View style={styles.header}>
@@ -501,7 +504,33 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
         </TouchableOpacity>
       </View>
 
-      {expenses.length > 0 && (
+      {expenses.length > 0 && !summaryExpanded && (
+        <View style={styles.summaryCollapsed} testID="summary-card-collapsed">
+          <TouchableOpacity
+            style={styles.summaryCollapsedMain}
+            onPress={() => setSummaryExpanded(true)}
+            testID="summary-collapsed-row"
+            accessibilityRole="button"
+            accessibilityLabel={`${cardStrings.expandSummary}. ${cardStrings.balance}: ${balance >= 0 ? cardStrings.owed : cardStrings.owe} ${currencyPreference} ${Math.abs(balance).toFixed(2)}`}
+          >
+            <Text style={styles.summaryLabel}>{cardStrings.balance}</Text>
+            <Text style={[styles.summaryCollapsedAmount, { color: balance >= 0 ? '#28a745' : '#dc3545' }]}>
+              {balance >= 0 ? cardStrings.owed : cardStrings.owe} {currencyPreference} {Math.abs(balance).toFixed(2)}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.summaryToggle}
+            onPress={() => setSummaryExpanded(true)}
+            testID="summary-toggle"
+            accessibilityRole="button"
+            accessibilityLabel={cardStrings.expandSummary}
+          >
+            <Text style={styles.cardToggleIcon}>▾</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {expenses.length > 0 && summaryExpanded && (
         <TouchableOpacity
           style={styles.summaryCard}
           testID="summary-card"
@@ -549,10 +578,19 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
             </View>
           </View>
           
-          <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#e0e0e0' }}>
-            <Text style={{ fontSize: 12, color: '#0066cc', fontWeight: '500', textAlign: 'center' }}>
+          <View style={styles.summaryFooter}>
+            <Text style={styles.summaryLink}>
               Tap to see settlement breakdown →
             </Text>
+            <TouchableOpacity
+              style={styles.summaryToggle}
+              onPress={() => setSummaryExpanded(false)}
+              testID="summary-toggle"
+              accessibilityRole="button"
+              accessibilityLabel={cardStrings.collapseSummary}
+            >
+              <Text style={styles.cardToggleIcon}>▴</Text>
+            </TouchableOpacity>
           </View>
         </TouchableOpacity>
       )}
