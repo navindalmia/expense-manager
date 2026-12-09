@@ -41,9 +41,23 @@ describe('groupExpensesByDay', () => {
     expect(formatDayHeader(new Date(2026, 11, 12), 'fr')).toMatch(/^12 déc\.? 2026$/);
   });
 
-  it('should never produce relative labels', () => {
-    const today = new Date().toISOString();
-    expect(groupExpensesByDay([ex(1, today)], 'en')[0].title).not.toMatch(/today|yesterday/i);
+  it('should title today with the plain date, not a relative label', () => {
+    const now = new Date();
+    expect(groupExpensesByDay([ex(1, now.toISOString())], 'en')[0].title).toBe(formatDayHeader(now, 'en'));
+  });
+
+  it('should keep a date-only value on its written day', () => {
+    expect(groupExpensesByDay([ex(1, '2026-12-12')], 'en')[0].title).toBe('12 Dec 2026');
+  });
+
+  it('should keep a midnight-UTC value on its written day', () => {
+    expect(groupExpensesByDay([ex(1, '2026-12-12T00:00:00.000Z')], 'en')[0].key).toBe('2026-12-12');
+  });
+
+  it('should put an invalid date in an unknown section instead of crashing', () => {
+    const s = groupExpensesByDay([ex(1, 'not-a-date'), ex(2, '')], 'en');
+    expect(s).toHaveLength(1);
+    expect(s[0].data.map((e) => e.id)).toEqual([1, 2]);
   });
 
   it('should return no sections for an empty list', () => {
