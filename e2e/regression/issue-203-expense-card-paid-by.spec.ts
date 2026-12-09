@@ -46,6 +46,16 @@ test.describe('Expense card shows who paid (issue #203)', () => {
     expect(sumToggle!.height).toBeGreaterThanOrEqual(44);
     await page.getByTestId('summary-toggle').click();
     await expect(page.getByTestId('summary-card')).toContainText('Tap to see settlement breakdown');
+    // Collapsing via the chevron must not open Settlement.
+    await page.getByTestId('summary-toggle').click();
+    await expect(page.getByTestId('summary-card-collapsed')).toBeVisible();
+    await expect(page.getByTestId('expense-list-screen')).toBeVisible();
+    await expect(page.getByText('Tap to see settlement breakdown')).toHaveCount(0);
+    // The expanded choice persists across a reload.
+    await page.getByTestId('summary-toggle').click();
+    await expect(page.getByTestId('summary-card')).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId('summary-card')).toBeVisible({ timeout: 15000 });
     await page.getByTestId('summary-toggle').click();
     await expect(page.getByTestId('summary-card-collapsed')).toBeVisible();
 

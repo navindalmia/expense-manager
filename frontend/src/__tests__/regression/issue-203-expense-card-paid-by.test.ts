@@ -163,7 +163,7 @@ describe('issue #203 expense card shows who paid', () => {
     const c = renderScreen();
     const row = await byId(c, 'summary-collapsed-row');
     expect(row.textContent).toContain('Balance');
-    expect(row.textContent).toMatch(/Owe[d]? GBP/);
+    expect(row.textContent).toContain('GBP 0.00');
     expect(c.querySelector('[testid="summary-card"]')).toBeNull();
     expect(c.textContent).not.toContain('settlement breakdown');
     const { styles } = await import('../../screens/ExpenseListScreen.styles');

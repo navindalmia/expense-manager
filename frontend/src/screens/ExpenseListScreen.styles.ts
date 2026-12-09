@@ -106,6 +106,8 @@ export const styles = StyleSheet.create({
   },
   summaryCollapsedMain: {
     flex: 1,
+    alignSelf: 'stretch',
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

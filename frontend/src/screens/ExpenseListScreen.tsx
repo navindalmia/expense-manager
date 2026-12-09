@@ -22,7 +22,7 @@ import { calculateUserExpenseShare } from '../utils/calculateUserExpenseShare';
 import { getErrorMessage } from '../utils/errorHandler';
 import { logger } from '../utils/logger';
 import { useAuth } from '../context/AuthContext';
-import { formatPaidByLabel, getExpenseCardStrings } from '../i18n/expenseCardStrings';
+import { formatBalance, formatPaidByLabel, getExpenseCardStrings } from '../i18n/expenseCardStrings';
 import { useCollapsibleCards } from '../hooks/useCollapsibleCards';
 import { useSummaryCardExpanded } from '../hooks/useSummaryCardExpanded';
 import { groupExpensesByDay, compareExpensesNewestFirst, type ExpenseDaySection } from '../utils/groupExpensesByDay';
@@ -416,6 +416,8 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
   }, [expenses, currentUser?.id, calculateUserShare]);
 
   const { total, personal, balance } = calculateTotals();
+  const balanceView = formatBalance(balance, currencyPreference, cardStrings);
+  const balanceText = balanceView.label ? `${balanceView.label} ${balanceView.amount}` : balanceView.amount;
 
   const sections = useMemo(() => groupExpensesByDay(expenses), [expenses]);
 
@@ -511,11 +513,14 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
             onPress={() => setSummaryExpanded(true)}
             testID="summary-collapsed-row"
             accessibilityRole="button"
-            accessibilityLabel={`${cardStrings.expandSummary}. ${cardStrings.balance}: ${balance >= 0 ? cardStrings.owed : cardStrings.owe} ${currencyPreference} ${Math.abs(balance).toFixed(2)}`}
+            accessibilityLabel={`${cardStrings.expandSummary}. ${cardStrings.balance}: ${balanceText}`}
           >
-            <Text style={styles.summaryLabel}>{cardStrings.balance}</Text>
-            <Text style={[styles.summaryCollapsedAmount, { color: balance >= 0 ? '#28a745' : '#dc3545' }]}>
-              {balance >= 0 ? cardStrings.owed : cardStrings.owe} {currencyPreference} {Math.abs(balance).toFixed(2)}
+            <Text style={[styles.summaryLabel, { flexShrink: 0 }]}>{cardStrings.balance}</Text>
+            <Text
+              style={[styles.summaryCollapsedAmount, { color: balanceView.color, flexShrink: 1 }]}
+              numberOfLines={1}
+            >
+              {balanceText}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -535,19 +540,16 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
           style={styles.summaryCard}
           testID="summary-card"
           accessible={true}
-          accessibilityLabel={`Total: ${currencyPreference} ${total.toFixed(2)}, Your share: ${currencyPreference} ${personal.toFixed(2)}, Balance: ${balance > 0 ? 'owed' : 'owe'} ${currencyPreference} ${Math.abs(balance).toFixed(2)}`}
+          accessibilityLabel={cardStrings.summaryA11y(
+            `${currencyPreference} ${total.toFixed(2)}`,
+            `${currencyPreference} ${personal.toFixed(2)}`,
+            balanceText,
+          )}
+          accessibilityActions={[{ name: 'toggleSummary', label: cardStrings.collapseSummary }]}
+          onAccessibilityAction={(event) => {
+            if (event.nativeEvent.actionName === 'toggleSummary') setSummaryExpanded(false);
+          }}
           onPress={() => {
-            console.log('📤 Navigating to Settlement with:', {
-              groupId,
-              groupName,
-              expenseCount: expenses.length,
-              expenseList: expenses.map(e => ({
-                id: e.id,
-                category: e.category,
-                amount: e.amount,
-                paidBy: e.paidBy?.name,
-              })),
-            });
             navigation.navigate('Settlement', {
               groupId,
               groupName,
@@ -559,32 +561,36 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
         >
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.summaryLabel}>Total</Text>
+              <Text style={styles.summaryLabel}>{cardStrings.total}</Text>
               <Text style={styles.summaryAmount}>
                 {currencyPreference} {total.toFixed(2)}
               </Text>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.summaryLabel}>My Personal</Text>
+              <Text style={styles.summaryLabel}>{cardStrings.myPersonal}</Text>
               <Text style={styles.summaryAmount}>
                 {currencyPreference} {personal.toFixed(2)}
               </Text>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.summaryLabel}>Balance</Text>
-              <Text style={[styles.summaryAmount, { color: balance >= 0 ? '#28a745' : '#dc3545' }]}>
-                {balance >= 0 ? 'Owed' : 'Owe'} {currencyPreference} {Math.abs(balance).toFixed(2)}
+              <Text style={styles.summaryLabel}>{cardStrings.balance}</Text>
+              <Text style={[styles.summaryAmount, { color: balanceView.color }]}>
+                {balanceText}
               </Text>
             </View>
           </View>
           
           <View style={styles.summaryFooter}>
             <Text style={styles.summaryLink}>
-              Tap to see settlement breakdown →
+              {cardStrings.settlementLink}
             </Text>
             <TouchableOpacity
               style={styles.summaryToggle}
-              onPress={() => setSummaryExpanded(false)}
+              onPress={(event) => {
+                // Keep the chevron tap from also opening Settlement on web, where presses bubble.
+                event?.stopPropagation?.();
+                setSummaryExpanded(false);
+              }}
               testID="summary-toggle"
               accessibilityRole="button"
               accessibilityLabel={cardStrings.collapseSummary}
