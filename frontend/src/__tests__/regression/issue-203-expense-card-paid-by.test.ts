@@ -147,4 +147,15 @@ describe('issue #203 expense card shows who paid', () => {
     const card = await byId(c, 'expense-item-2');
     expect(card.getAttribute('accessibilitylabel')).toMatch(/^paid by Alice, Expense 2/);
   });
+
+  it('should toggle details from the toggleDetails accessibility action', async () => {
+    const c = renderScreen();
+    const card = await byId(c, 'expense-item-2');
+    expect(c.querySelector('[testid="expense-details-2"]')).toBeNull();
+    const props = Object.keys(card).find((k) => k.startsWith('__reactProps'));
+    const onAction = props ? (card as unknown as Record<string, { onAccessibilityAction?: (e: unknown) => void }>)[props]?.onAccessibilityAction : undefined;
+    if (!onAction) throw new Error('onAccessibilityAction not reachable');
+    onAction({ nativeEvent: { actionName: 'toggleDetails' } });
+    await byId(c, 'expense-details-2');
+  });
 });

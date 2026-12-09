@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { groupExpensesByDay, formatDayHeader, localDayKey } from '../groupExpensesByDay';
+import { compareExpensesNewestFirst, groupExpensesByDay, formatDayHeader, localDayKey } from '../groupExpensesByDay';
 import type { Expense } from '../../services/expenseService';
 
 const ex = (id: number, expenseDate: string): Expense => ({ id, expenseDate } as unknown as Expense);
@@ -62,5 +62,25 @@ describe('groupExpensesByDay', () => {
 
   it('should return no sections for an empty list', () => {
     expect(groupExpensesByDay([], 'en')).toEqual([]);
+  });
+});
+
+describe('compareExpensesNewestFirst', () => {
+  it('should yield strictly descending section keys for mixed date-only and instant values', () => {
+    const list = [
+      ex(1, '2026-12-04'),
+      ex(2, '2026-12-05T00:00:00.000Z'),
+      ex(3, '2026-12-04T23:30:00'),
+      ex(4, '2026-12-05T02:00:00'),
+      ex(5, '2026-12-03T12:00:00'),
+    ].sort(compareExpensesNewestFirst);
+    const keys = groupExpensesByDay(list, 'en').map((s) => s.key);
+    expect(keys.length).toBeGreaterThan(1);
+    for (let i = 1; i < keys.length; i++) expect(keys[i - 1] > keys[i]).toBe(true);
+  });
+
+  it('should break same-day ties by id descending and put invalid dates last', () => {
+    const list = [ex(1, 'bad'), ex(2, '2026-12-04'), ex(3, '2026-12-04')].sort(compareExpensesNewestFirst);
+    expect(list.map((e) => e.id)).toEqual([3, 2, 1]);
   });
 });

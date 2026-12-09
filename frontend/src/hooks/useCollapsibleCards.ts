@@ -30,7 +30,7 @@ export function useCollapsibleCards(): CollapsibleCards {
     const load = async (): Promise<void> => {
       try {
         const raw = await AsyncStorage.getItem(COMPACT_VIEW_STORAGE_KEY);
-        if (active && !userChangedRef.current && raw !== null) {
+        if (active && !userChangedRef.current && (raw === 'true' || raw === 'false')) {
           setCompactState(raw === 'true');
         }
       } catch (err) {

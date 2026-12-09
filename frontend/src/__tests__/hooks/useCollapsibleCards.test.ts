@@ -72,6 +72,13 @@ describe('useCollapsibleCards', () => {
     expect(result.current.compact).toBe(true);
   });
 
+  it('should fall back to collapsed when the stored value is unrecognized', async () => {
+    store.set(COMPACT_VIEW_STORAGE_KEY, 'banana');
+    const { result } = renderHook(() => useCollapsibleCards());
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current.compact).toBe(true);
+  });
+
   it('should restore a stored compact choice on mount', async () => {
     store.set(COMPACT_VIEW_STORAGE_KEY, 'true');
     const { result } = renderHook(() => useCollapsibleCards());

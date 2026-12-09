@@ -57,3 +57,16 @@ export function groupExpensesByDay(expenses: Expense[], locale?: string): Expens
   }
   return sections;
 }
+
+/**
+ * Newest-first comparator using the same day the grouper buckets by
+ * (parseExpenseDay), then id descending. Unparseable dates sort last.
+ */
+export function compareExpensesNewestFirst(a: Expense, b: Expense): number {
+  const ta = parseExpenseDay(a.expenseDate).getTime();
+  const tb = parseExpenseDay(b.expenseDate).getTime();
+  const va = Number.isNaN(ta) ? -Infinity : ta;
+  const vb = Number.isNaN(tb) ? -Infinity : tb;
+  if (va !== vb) return va < vb ? 1 : -1;
+  return b.id - a.id;
+}

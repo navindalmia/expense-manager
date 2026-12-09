@@ -7,6 +7,7 @@ import { isFrenchLocale } from './resolveLocale';
 export interface ExpenseCardStrings {
   paidBy: (name: string) => string;
   you: string;
+  yourShare: string;
   unknownPayer: string;
   compactView: string;
   expandCard: string;
@@ -16,6 +17,7 @@ export interface ExpenseCardStrings {
 const en: ExpenseCardStrings = {
   paidBy: (name: string): string => `paid by ${name}`,
   you: 'you',
+  yourShare: 'Your share',
   unknownPayer: 'Unknown',
   compactView: 'Compact view',
   expandCard: 'Show details',
@@ -25,6 +27,7 @@ const en: ExpenseCardStrings = {
 const fr: ExpenseCardStrings = {
   paidBy: (name: string): string => `payé par ${name}`,
   you: 'vous',
+  yourShare: 'Votre part',
   unknownPayer: 'Inconnu',
   compactView: 'Vue compacte',
   expandCard: 'Afficher les détails',

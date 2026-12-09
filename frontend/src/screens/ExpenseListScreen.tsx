@@ -24,7 +24,7 @@ import { logger } from '../utils/logger';
 import { useAuth } from '../context/AuthContext';
 import { formatPaidByLabel, getExpenseCardStrings } from '../i18n/expenseCardStrings';
 import { useCollapsibleCards } from '../hooks/useCollapsibleCards';
-import { groupExpensesByDay, type ExpenseDaySection } from '../utils/groupExpensesByDay';
+import { groupExpensesByDay, compareExpensesNewestFirst, type ExpenseDaySection } from '../utils/groupExpensesByDay';
 import { styles } from './ExpenseListScreen.styles';
 import type { Expense } from '../services/expenseService';
 import type { ExpenseListScreenProps } from '../types/navigation';
@@ -125,12 +125,7 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
       }
       
       // Sort by expenseDate (descending = newest first), then by id (descending for deterministic order)
-      const sorted = data.sort((a, b) => {
-        const dateA = new Date(a.expenseDate).getTime();
-        const dateB = new Date(b.expenseDate).getTime();
-        if (dateB !== dateA) return dateB - dateA; // Most recent first
-        return b.id - a.id; // Tie-breaker: newer id first
-      });
+      const sorted = data.sort(compareExpensesNewestFirst);
       
       setExpenses(sorted);
       
@@ -208,6 +203,19 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
     loadExpenses();
   };
 
+  // Running share/paid totals from oldest to each expense, computed once per data change.
+  const cumulativeById = useMemo(() => {
+    const map = new Map<number, { share: number; paid: number }>();
+    let share = 0;
+    let paid = 0;
+    for (const exp of [...expenses].reverse()) {
+      share += calculateUserShare(exp);
+      if (exp.paidBy?.id === currentUser?.id) paid += exp.amount;
+      map.set(exp.id, { share, paid });
+    }
+    return map;
+  }, [expenses, currentUser?.id, calculateUserShare]);
+
   /**
    * Render individual expense list item.
    * Wrapped in useCallback to prevent recreation on every render.
@@ -233,33 +241,9 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
       // Balance on this expense: positive = owed to user, negative = user owes
       const balanceThisExpense = userPaidThisExpense - userShare;
 
-      // Calculate cumulative (from oldest to this expense chronologically)
-      // Sort expenses deterministically: by date (ascending), then by id (ascending)
-      let cumulativeUserShare = 0;
-      let cumulativeUserPaid = 0;
-
-      const sortedExpenses = [...expenses].sort((a, b) => {
-        const dateA = new Date(a.expenseDate).getTime();
-        const dateB = new Date(b.expenseDate).getTime();
-        if (dateA !== dateB) return dateA - dateB; // Older first
-        return a.id - b.id; // Older ID first if same date
-      });
-
-      for (const exp of sortedExpenses) {
-        // Stop after reaching current expense
-        if (exp.id === item.id) {
-          cumulativeUserShare += calculateUserShare(exp);
-          if (exp.paidBy?.id === currentUser?.id) {
-            cumulativeUserPaid += exp.amount;
-          }
-          break; // Inclusive - include current expense, then stop
-        }
-        
-        cumulativeUserShare += calculateUserShare(exp);
-        if (exp.paidBy?.id === currentUser?.id) {
-          cumulativeUserPaid += exp.amount;
-        }
-      }
+      const cumulative = cumulativeById.get(item.id);
+      const cumulativeUserShare = cumulative?.share ?? 0;
+      const cumulativeUserPaid = cumulative?.paid ?? 0;
 
       // Cumulative balance: positive = owed to user, negative = user owes
       const cumulativeBalance = cumulativeUserPaid - cumulativeUserShare;
@@ -280,7 +264,7 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
           }}
           testID={`expense-item-${item.id}`}
           accessible={true}
-          accessibilityLabel={`${paidByLabel}, ${item.title}, ${currencyCode} ${item.amount.toFixed(2)}, your share: ${currencyCode} ${userShare.toFixed(2)}`}
+          accessibilityLabel={`${paidByLabel}, ${item.title}, ${currencyCode} ${item.amount.toFixed(2)}, ${cardStrings.yourShare.toLowerCase()}: ${currencyCode} ${userShare.toFixed(2)}`}
           accessibilityRole="button"
           accessibilityState={{ expanded: !collapsed }}
           accessibilityActions={[{ name: 'toggleDetails', label: collapsed ? cardStrings.expandCard : cardStrings.collapseCard }]}
@@ -385,7 +369,7 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
                 {paidByLabel}
               </Text>
               <Text style={styles.yourShareText} testID={`expense-share-label-${item.id}`}>
-                Your share:{' '}
+                {cardStrings.yourShare}:{' '}
                 <Text testID={`expense-your-share-${item.id}`}>
                   {item.currency.code} {userShare.toFixed(2)}
                 </Text>
@@ -431,11 +415,6 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
 
   const { total, personal, balance } = calculateTotals();
 
-  /**
-   * Render empty state.
-   * Wrapped in useCallback to prevent recreation on every render.
-   * Includes button to add first expense.
-   */
   const sections = useMemo(() => groupExpensesByDay(expenses), [expenses]);
 
   const renderSectionHeader = useCallback(
@@ -447,6 +426,11 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
     [],
   );
 
+  /**
+   * Render empty state.
+   * Wrapped in useCallback to prevent recreation on every render.
+   * Includes button to add first expense.
+   */
   const renderEmptyState = useCallback(
     () => (
       <View 
