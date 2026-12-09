@@ -83,10 +83,8 @@ describe('issue #203 expense card shows who paid', () => {
     expect((await byId(c, 'expense-paid-by-2')).textContent).toBe('paid by Alice');
   });
 
-  it('should render paid-by on the last line, left of "Your share", and keep the category line category-only', async () => {
+  it('should render paid-by on the last line, left of "Your share", with the category hidden while collapsed', async () => {
     const c = renderScreen();
-    const meta = await byId(c, 'expense-category-2');
-    expect(meta.textContent).toBe('Food');
     const row = await byId(c, 'expense-share-row-2');
     const paidBy = await byId(c, 'expense-paid-by-2');
     const share = await byId(c, 'expense-share-label-2');
@@ -98,8 +96,12 @@ describe('issue #203 expense card shows who paid', () => {
     expect(row.contains(await byId(c, 'expense-toggle-2'))).toBe(false);
     // Visible while the card is collapsed.
     expect(c.querySelector('[testid="expense-details-2"]')).toBeNull();
-    // The chevron stays on the category line.
-    expect((await byId(c, 'expense-toggle-2')).previousElementSibling).toBe(meta);
+    // Category is part of the collapsible middle area: hidden when collapsed.
+    expect(c.querySelector('[testid="expense-category-2"]')).toBeNull();
+    // The chevron sits next to the amount, as its sibling (not inside the amount text).
+    const amount = await byId(c, 'expense-amount-2');
+    expect((await byId(c, 'expense-toggle-2')).previousElementSibling).toBe(amount);
+    expect(amount.contains(await byId(c, 'expense-toggle-2'))).toBe(false);
   });
 
   it('should give the chevron a touch area of at least 44x44', async () => {
@@ -114,7 +116,9 @@ describe('issue #203 expense card shows who paid', () => {
     expect(c.querySelector('[testid="expense-details-2"]')).toBeNull();
     expect(toggle.getAttribute('accessibilitylabel')).toBe('Show details');
     fireEvent.click(toggle);
-    await byId(c, 'expense-details-2');
+    const details = await byId(c, 'expense-details-2');
+    expect((await byId(c, 'expense-category-2')).textContent).toBe('Food');
+    expect(details.contains(await byId(c, 'expense-category-2'))).toBe(true);
     expect(mockNavigate).not.toHaveBeenCalled();
     expect((await byId(c, 'expense-toggle-2')).getAttribute('accessibilitylabel')).toBe('Hide details');
     expect(c.querySelector('[testid="expense-details-1"]')).toBeNull();

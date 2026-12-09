@@ -296,21 +296,12 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
             >
               {item.title}
             </Text>
-            <Text 
-              style={styles.expenseAmount}
-              testID={`expense-amount-${item.id}`}
-            >
-              {currencyCode} {item.amount.toFixed(2)}
-            </Text>
-          </View>
-
-          <View style={styles.expenseFooter}>
-            <View style={styles.expenseFooterRight}>
-              <Text
-                style={styles.expenseCategory}
-                testID={`expense-category-${item.id}`}
+            <View style={styles.expenseAmountGroup}>
+              <Text 
+                style={styles.expenseAmount}
+                testID={`expense-amount-${item.id}`}
               >
-                {item.category?.label || 'N/A'}
+                {currencyCode} {item.amount.toFixed(2)}
               </Text>
               <TouchableOpacity
                 style={styles.cardToggle}
@@ -334,6 +325,12 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
           <View style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#e0e0e0' }}>
             {!collapsed && (
             <View testID={`expense-details-${item.id}`}>
+            <Text
+              style={styles.expenseCategory}
+              testID={`expense-category-${item.id}`}
+            >
+              {item.category?.label || 'N/A'}
+            </Text>
             {/* Column Headers - Centered */}
             <View style={{ flexDirection: 'row', marginBottom: 8 }}>
               <View style={{ flex: 1, paddingRight: 8, alignItems: 'center' }}>

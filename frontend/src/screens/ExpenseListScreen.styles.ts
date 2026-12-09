@@ -140,7 +140,7 @@ export const styles = StyleSheet.create({
   cardToggle: {
     minWidth: 44,
     minHeight: 44,
-    marginVertical: -12,
+    marginVertical: -14,
     marginRight: -12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -166,6 +166,11 @@ export const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     marginBottom: 8,
+  },
+
+  expenseAmountGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
 
   expenseTitle: {
@@ -199,6 +204,7 @@ export const styles = StyleSheet.create({
 
   expenseCategory: {
     color: '#666',
+    marginBottom: 8,
   },
 
   expenseNotes: {

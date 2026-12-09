@@ -46,18 +46,22 @@ test.describe('Expense card shows who paid (issue #203)', () => {
     expect(shareBox && paidByBox).toBeTruthy();
     expect(Math.abs((shareBox!.y + shareBox!.height / 2) - (paidByBox!.y + paidByBox!.height / 2))).toBeLessThan(4);
     expect(paidByBox!.x).toBeLessThan(shareBox!.x);
-    // Category line shows only the category.
-    await expect(page.getByTestId(`expense-category-${id}`)).not.toContainText('paid by');
+    // Category is hidden while collapsed.
+    await expect(page.getByTestId(`expense-category-${id}`)).toHaveCount(0);
 
     // Chevron touch area is at least 44x44.
     const toggleBox = await page.getByTestId(`expense-toggle-${id}`).boundingBox();
     expect(toggleBox!.width).toBeGreaterThanOrEqual(44);
     expect(toggleBox!.height).toBeGreaterThanOrEqual(44);
+    // Chevron sits right of the amount and does not overlap its text.
+    const amountBox = await page.getByTestId(`expense-amount-${id}`).boundingBox();
+    expect(toggleBox!.x).toBeGreaterThanOrEqual(amountBox!.x + amountBox!.width - 1);
 
     // Cards start collapsed when no Compact view preference is saved.
     await expect(page.getByTestId(`expense-details-${id}`)).toHaveCount(0);
     await page.getByTestId(`expense-toggle-${id}`).click();
     await expect(page.getByTestId(`expense-details-${id}`)).toBeVisible();
+    await expect(page.getByTestId(`expense-category-${id}`)).toBeVisible();
     // The chevron must not also trigger the card's tap-to-edit.
     await expect(page.getByTestId('edit-expense-title-input')).toHaveCount(0);
     await expect(page.getByTestId('expense-list-screen')).toBeVisible();
