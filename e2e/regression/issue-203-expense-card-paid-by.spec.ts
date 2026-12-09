@@ -1,6 +1,6 @@
 /**
  * Real E2E for issue #203: each expense card on the Group Expenses screen
- * shows "paid by <name>" on the category line ("Food · paid by Navin") ("you" for the logged-in
+ * shows "paid by <name>" on the last card line, left of "Your share" ("you" for the logged-in
  * user), and its middle spend/status rows collapse via the card chevron.
  * Runs against live backend + Postgres + Expo web (see playwright.config.ts).
  */
@@ -15,7 +15,7 @@ async function login(page: import('@playwright/test').Page) {
 }
 
 test.describe('Expense card shows who paid (issue #203)', () => {
-  test('should show "paid by you" on the category line and start collapsed on an expense the logged-in user paid', async ({ page }) => {
+  test('should show "paid by you" on the last line and start collapsed on an expense the logged-in user paid', async ({ page }) => {
     const groupName = `E2E PaidBy Group ${Date.now()}`;
     await login(page);
 
@@ -40,12 +40,14 @@ test.describe('Expense card shows who paid (issue #203)', () => {
     await expect(paidBy).toHaveText('paid by you', { timeout: 10000 });
     const id = ((await paidBy.getAttribute('data-testid')) ?? '').replace('expense-paid-by-', '');
 
-    // Same line as the category: vertical centres within a few px of each other.
-    const categoryBox = await page.getByTestId(`expense-category-${id}`).boundingBox();
+    // Same line as "Your share", paid by on the left and the share on the right.
+    const shareBox = await page.getByTestId(`expense-share-label-${id}`).boundingBox();
     const paidByBox = await paidBy.boundingBox();
-    expect(categoryBox && paidByBox).toBeTruthy();
-    expect(Math.abs((categoryBox!.y + categoryBox!.height / 2) - (paidByBox!.y + paidByBox!.height / 2))).toBeLessThan(4);
-    expect(paidByBox!.x).toBeGreaterThan(categoryBox!.x);
+    expect(shareBox && paidByBox).toBeTruthy();
+    expect(Math.abs((shareBox!.y + shareBox!.height / 2) - (paidByBox!.y + paidByBox!.height / 2))).toBeLessThan(4);
+    expect(paidByBox!.x).toBeLessThan(shareBox!.x);
+    // Category line shows only the category.
+    await expect(page.getByTestId(`expense-category-${id}`)).not.toContainText('paid by');
 
     // Chevron touch area is at least 44x44.
     const toggleBox = await page.getByTestId(`expense-toggle-${id}`).boundingBox();

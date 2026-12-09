@@ -1,8 +1,8 @@
 /**
  * Regression for issue #203: expense cards on the Group Expenses screen did
  * not show who paid. Renders the real ExpenseListScreen and checks each card
- * shows "paid by <name>" (or "paid by you") on the category line
- * ("Food · paid by Alice"), and
+ * shows "paid by <name>" (or "paid by you") on the last card line
+ * (left of "Your share"), and
  * that the card's screen-reader label includes it. Also covers the
  * collapsible middle rows (per-card chevron and the "Compact view" switch).
  */
@@ -83,19 +83,23 @@ describe('issue #203 expense card shows who paid', () => {
     expect((await byId(c, 'expense-paid-by-2')).textContent).toBe('paid by Alice');
   });
 
-  it('should render paid-by on the same single line as the category, not under the amount', async () => {
+  it('should render paid-by on the last line, left of "Your share", and keep the category line category-only', async () => {
     const c = renderScreen();
-    const meta = await byId(c, 'expense-meta-2');
-    const category = await byId(c, 'expense-category-2');
+    const meta = await byId(c, 'expense-category-2');
+    expect(meta.textContent).toBe('Food');
+    const row = await byId(c, 'expense-share-row-2');
     const paidBy = await byId(c, 'expense-paid-by-2');
-    expect(meta.textContent).toBe('Food · paid by Alice');
-    expect(category.parentElement).toBe(meta);
-    expect(paidBy.parentElement).toBe(meta);
-    expect(meta.getAttribute('numberoflines')).toBe('1');
-    const amount = await byId(c, 'expense-amount-2');
-    expect(amount.parentElement?.contains(paidBy)).toBe(false);
-    // The chevron sits at the right end of that same line.
-    expect(meta.nextElementSibling).toBe(await byId(c, 'expense-toggle-2'));
+    const share = await byId(c, 'expense-share-label-2');
+    expect(paidBy.parentElement).toBe(row);
+    expect(share.parentElement).toBe(row);
+    expect(paidBy.nextElementSibling).toBe(share);
+    expect(share.textContent).toMatch(/^Your share:\s*GBP 15\.00$/);
+    expect(paidBy.getAttribute('numberoflines')).toBe('1');
+    expect(row.contains(await byId(c, 'expense-toggle-2'))).toBe(false);
+    // Visible while the card is collapsed.
+    expect(c.querySelector('[testid="expense-details-2"]')).toBeNull();
+    // The chevron stays on the category line.
+    expect((await byId(c, 'expense-toggle-2')).previousElementSibling).toBe(meta);
   });
 
   it('should give the chevron a touch area of at least 44x44', async () => {

@@ -115,11 +115,25 @@ export const styles = StyleSheet.create({
     flexShrink: 1,
     marginLeft: 8,
   },
-  // "Food · paid by Navin": one muted line that truncates rather than wraps.
-  expenseMetaLine: {
+  // Last card line: muted "paid by" truncates; "Your share" keeps its width.
+  shareRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: 6,
+  },
+  paidByText: {
+    flex: 1,
     flexShrink: 1,
+    marginRight: 8,
     fontSize: 12,
     color: '#888',
+  },
+  yourShareText: {
+    flexShrink: 0,
+    fontSize: 12,
+    color: '#0066cc',
+    fontWeight: '600',
   },
   // 44x44 touch target (WCAG / platform minimum) around a small icon; the
   // negative vertical margin keeps the footer row from growing taller.

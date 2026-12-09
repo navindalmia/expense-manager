@@ -312,15 +312,10 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
             </Text>
             <View style={styles.expenseFooterRight}>
               <Text
-                style={styles.expenseMetaLine}
-                numberOfLines={1}
-                testID={`expense-meta-${item.id}`}
+                style={styles.expenseCategory}
+                testID={`expense-category-${item.id}`}
               >
-                <Text style={styles.expenseCategory} testID={`expense-category-${item.id}`}>
-                  {item.category?.label || 'N/A'}
-                </Text>
-                {' · '}
-                <Text testID={`expense-paid-by-${item.id}`}>{paidByLabel}</Text>
+                {item.category?.label || 'N/A'}
               </Text>
               <TouchableOpacity
                 style={styles.cardToggle}
@@ -388,14 +383,20 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
             </View>
             )}
 
-            {/* Row 3: Your Share (spans full width, left-aligned label, right-aligned amount) */}
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6 }}>
-              <Text style={{ fontSize: 12, color: '#0066cc', fontWeight: '600' }}>Your share:</Text>
+            {/* Last line: paid by (left, truncates) and Your share (right, never shrinks) */}
+            <View style={styles.shareRow} testID={`expense-share-row-${item.id}`}>
               <Text
-                style={{ fontSize: 12, color: '#0066cc', fontWeight: '600' }}
-                testID={`expense-your-share-${item.id}`}
+                style={styles.paidByText}
+                numberOfLines={1}
+                testID={`expense-paid-by-${item.id}`}
               >
-                {item.currency.code} {userShare.toFixed(2)}
+                {paidByLabel}
+              </Text>
+              <Text style={styles.yourShareText} testID={`expense-share-label-${item.id}`}>
+                Your share:{' '}
+                <Text testID={`expense-your-share-${item.id}`}>
+                  {item.currency.code} {userShare.toFixed(2)}
+                </Text>
               </Text>
             </View>
           </View>
