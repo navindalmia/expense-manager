@@ -25,8 +25,7 @@ import FieldHelp from '../components/FieldHelp';
 import { useTitleCaretAndFocusGuard } from '../hooks/useTitleCaretAndFocusGuard';
 import KeyboardAwareScroll from '../components/KeyboardAwareScroll';
 
-// Sentinel picker row id (real theme ids are positive) meaning "clear the theme".
-const NO_THEME_ID = 0;
+import { withNoneOption, pickedIdOrNull, optionalIdPayload } from '../utils/optionalPickerField';
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5' },
@@ -346,8 +345,8 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
         title: formState.title.trim(),
         amount: parseFloat(formState.amount),
         categoryId: formState.category,
-        labelId: formState.labelId || undefined,
-        themeId: formState.themeId || (!isCreateMode && expense?.themeId ? null : undefined),
+        labelId: optionalIdPayload(formState.labelId, expense?.labelId, isCreateMode),
+        themeId: optionalIdPayload(formState.themeId, expense?.themeId, isCreateMode),
         paidById: formState.paidById,
         expenseDate: formState.date,
         currency: currency,  // ← ADD CURRENCY!
@@ -496,11 +495,8 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
         <TypeAheadDropdown
           visible={showThemePicker}
           title="Select Theme"
-          items={[
-            { id: NO_THEME_ID, name: 'No theme' },
-            ...themes.map((theme): TypeAheadItem => ({ id: theme.id, name: theme.name })),
-          ]}
-          onSelect={(item) => updateField('themeId', item.id === NO_THEME_ID ? null : item.id)}
+          items={withNoneOption('No theme', themes.map((theme): TypeAheadItem => ({ id: theme.id, name: theme.name })))}
+          onSelect={(item) => updateField('themeId', pickedIdOrNull(item))}
           onCreateNew={async (name) => {
             const created = await createTheme(name);
             setExtraThemes(prev => [...prev, created]);
@@ -537,8 +533,8 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
         <TypeAheadDropdown
           visible={showLabelPicker}
           title="Select Label"
-          items={labels.map((label): TypeAheadItem => ({ id: label.id, name: label.name }))}
-          onSelect={(item) => updateField('labelId', item.id)}
+          items={withNoneOption('No label', labels.map((label): TypeAheadItem => ({ id: label.id, name: label.name })))}
+          onSelect={(item) => updateField('labelId', pickedIdOrNull(item))}
           onCreateNew={async (name) => {
             const created = await createLabel(name);
             setExtraLabels(prev => [...prev, created]);
