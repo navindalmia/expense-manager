@@ -6,13 +6,14 @@
  * Provides navigation to create and manage expenses.
  */
 
-import React, { useState, useEffect, useCallback, memo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, memo, useRef } from 'react';
 import {
   View,
   Text,
-  FlatList,
+  SectionList,
   TouchableOpacity,
   RefreshControl,
+  Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -21,6 +22,10 @@ import { calculateUserExpenseShare } from '../utils/calculateUserExpenseShare';
 import { getErrorMessage } from '../utils/errorHandler';
 import { logger } from '../utils/logger';
 import { useAuth } from '../context/AuthContext';
+import { formatBalance, formatPaidByLabel, formatPayerName, getExpenseCardStrings } from '../i18n/expenseCardStrings';
+import { useCollapsibleCards } from '../hooks/useCollapsibleCards';
+import { useSummaryCardExpanded } from '../hooks/useSummaryCardExpanded';
+import { groupExpensesByDay, compareExpensesNewestFirst, type ExpenseDaySection } from '../utils/groupExpensesByDay';
 import { styles } from './ExpenseListScreen.styles';
 import type { Expense } from '../services/expenseService';
 import type { ExpenseListScreenProps } from '../types/navigation';
@@ -80,6 +85,11 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
   // Store primary currency from first expense or default
   const [currencyPreference, setCurrencyPreference] = useState<string>('GBP');
 
+  // Collapse state for each card's middle (spend / status) rows
+  const { compact, setCompact, isCollapsed, toggleCard } = useCollapsibleCards();
+  const { expanded: summaryExpanded, setExpanded: setSummaryExpanded } = useSummaryCardExpanded();
+  const cardStrings = getExpenseCardStrings();
+
   /**
    * Calculate user's share of an expense based on split type and their role.
    * Delegates to the shared calculateUserExpenseShare util (issue #46) --
@@ -117,12 +127,7 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
       }
       
       // Sort by expenseDate (descending = newest first), then by id (descending for deterministic order)
-      const sorted = data.sort((a, b) => {
-        const dateA = new Date(a.expenseDate).getTime();
-        const dateB = new Date(b.expenseDate).getTime();
-        if (dateB !== dateA) return dateB - dateA; // Most recent first
-        return b.id - a.id; // Tie-breaker: newer id first
-      });
+      const sorted = data.sort(compareExpensesNewestFirst);
       
       setExpenses(sorted);
       
@@ -200,6 +205,19 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
     loadExpenses();
   };
 
+  // Running share/paid totals from oldest to each expense, computed once per data change.
+  const cumulativeById = useMemo(() => {
+    const map = new Map<number, { share: number; paid: number }>();
+    let share = 0;
+    let paid = 0;
+    for (const exp of [...expenses].reverse()) {
+      share += calculateUserShare(exp);
+      if (exp.paidBy?.id === currentUser?.id) paid += exp.amount;
+      map.set(exp.id, { share, paid });
+    }
+    return map;
+  }, [expenses, currentUser?.id, calculateUserShare]);
+
   /**
    * Render individual expense list item.
    * Wrapped in useCallback to prevent recreation on every render.
@@ -225,36 +243,15 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
       // Balance on this expense: positive = owed to user, negative = user owes
       const balanceThisExpense = userPaidThisExpense - userShare;
 
-      // Calculate cumulative (from oldest to this expense chronologically)
-      // Sort expenses deterministically: by date (ascending), then by id (ascending)
-      let cumulativeUserShare = 0;
-      let cumulativeUserPaid = 0;
-
-      const sortedExpenses = [...expenses].sort((a, b) => {
-        const dateA = new Date(a.expenseDate).getTime();
-        const dateB = new Date(b.expenseDate).getTime();
-        if (dateA !== dateB) return dateA - dateB; // Older first
-        return a.id - b.id; // Older ID first if same date
-      });
-
-      for (const exp of sortedExpenses) {
-        // Stop after reaching current expense
-        if (exp.id === item.id) {
-          cumulativeUserShare += calculateUserShare(exp);
-          if (exp.paidBy?.id === currentUser?.id) {
-            cumulativeUserPaid += exp.amount;
-          }
-          break; // Inclusive - include current expense, then stop
-        }
-        
-        cumulativeUserShare += calculateUserShare(exp);
-        if (exp.paidBy?.id === currentUser?.id) {
-          cumulativeUserPaid += exp.amount;
-        }
-      }
+      const cumulative = cumulativeById.get(item.id);
+      const cumulativeUserShare = cumulative?.share ?? 0;
+      const cumulativeUserPaid = cumulative?.paid ?? 0;
 
       // Cumulative balance: positive = owed to user, negative = user owes
       const cumulativeBalance = cumulativeUserPaid - cumulativeUserShare;
+      const paidByLabel = formatPaidByLabel(item.paidBy, currentUser?.id, cardStrings);
+      const payerName = formatPayerName(item.paidBy, currentUser?.id, cardStrings);
+      const collapsed = isCollapsed(item.id);
 
       return (
         <TouchableOpacity
@@ -270,8 +267,13 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
           }}
           testID={`expense-item-${item.id}`}
           accessible={true}
-          accessibilityLabel={`${item.title}, ${currencyCode} ${item.amount.toFixed(2)}, your share: ${currencyCode} ${userShare.toFixed(2)}`}
+          accessibilityLabel={`${paidByLabel}, ${item.title}, ${currencyCode} ${item.amount.toFixed(2)}, ${cardStrings.yourShare.toLowerCase()}: ${currencyCode} ${userShare.toFixed(2)}`}
           accessibilityRole="button"
+          accessibilityState={{ expanded: !collapsed }}
+          accessibilityActions={[{ name: 'toggleDetails', label: collapsed ? cardStrings.expandCard : cardStrings.collapseCard }]}
+          onAccessibilityAction={(event) => {
+            if (event.nativeEvent.actionName === 'toggleDetails') toggleCard(item.id);
+          }}
         >
           <View style={styles.expenseHeader}>
             <Text 
@@ -281,31 +283,41 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
             >
               {item.title}
             </Text>
-            <Text 
-              style={styles.expenseAmount}
-              testID={`expense-amount-${item.id}`}
-            >
-              {currencyCode} {item.amount.toFixed(2)}
-            </Text>
+            <View style={styles.expenseAmountGroup}>
+              <Text 
+                style={styles.expenseAmount}
+                testID={`expense-amount-${item.id}`}
+              >
+                {currencyCode} {item.amount.toFixed(2)}
+              </Text>
+              <TouchableOpacity
+                style={styles.cardToggle}
+                onPress={(event) => {
+                  // Keep the chevron tap from also opening the editor on web, where presses bubble.
+                  event?.stopPropagation?.();
+                  toggleCard(item.id);
+                }}
+                testID={`expense-toggle-${item.id}`}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={collapsed ? cardStrings.expandCard : cardStrings.collapseCard}
+                accessibilityState={{ expanded: !collapsed }}
+              >
+                <Text style={styles.cardToggleIcon}>{collapsed ? '▾' : '▴'}</Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
-          <View style={styles.expenseFooter}>
-            <Text 
-              style={styles.expenseDate}
-              testID={`expense-date-${item.id}`}
-            >
-              {new Date(item.expenseDate).toLocaleDateString()}
-            </Text>
-            <Text 
+          {/* 5 Required Metrics Section - 2 Column Layout */}
+          <View style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#e0e0e0' }}>
+            {!collapsed && (
+            <View testID={`expense-details-${item.id}`}>
+            <Text
               style={styles.expenseCategory}
               testID={`expense-category-${item.id}`}
             >
               {item.category?.label || 'N/A'}
             </Text>
-          </View>
-
-          {/* 5 Required Metrics Section - 2 Column Layout */}
-          <View style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#e0e0e0' }}>
             {/* Column Headers - Centered */}
             <View style={{ flexDirection: 'row', marginBottom: 8 }}>
               <View style={{ flex: 1, paddingRight: 8, alignItems: 'center' }}>
@@ -347,15 +359,28 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
                 </Text>
               </View>
             </View>
+            </View>
+            )}
 
-            {/* Row 3: Your Share (spans full width, left-aligned label, right-aligned amount) */}
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6 }}>
-              <Text style={{ fontSize: 12, color: '#0066cc', fontWeight: '600' }}>Your share:</Text>
-              <Text
-                style={{ fontSize: 12, color: '#0066cc', fontWeight: '600' }}
-                testID={`expense-your-share-${item.id}`}
-              >
-                {item.currency.code} {userShare.toFixed(2)}
+            {/* Last line: paid by (left, truncates) and Your share (right, never shrinks) */}
+            <View style={styles.shareRow} testID={`expense-share-row-${item.id}`}>
+              <View style={styles.paidByGroup} testID={`expense-paid-by-${item.id}`}>
+                <Text style={styles.paidByLabel} testID={`expense-paid-by-label-${item.id}`}>
+                  {cardStrings.paidByLabel}
+                </Text>
+                <Text
+                  style={styles.paidByName}
+                  numberOfLines={1}
+                  testID={`expense-paid-by-name-${item.id}`}
+                >
+                  {payerName}
+                </Text>
+              </View>
+              <Text style={styles.yourShareText} testID={`expense-share-label-${item.id}`}>
+                {cardStrings.yourShare}:{' '}
+                <Text testID={`expense-your-share-${item.id}`}>
+                  {item.currency.code} {userShare.toFixed(2)}
+                </Text>
               </Text>
             </View>
           </View>
@@ -371,7 +396,7 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
         </TouchableOpacity>
       );
     },
-    [navigation, groupId, groupName, params.groupCurrencyCode, expenses, currentUser?.id, calculateUserShare]
+    [navigation, groupId, groupName, params.groupCurrencyCode, expenses, currentUser?.id, calculateUserShare, isCollapsed, toggleCard, cardStrings]
   );
 
   /**
@@ -397,6 +422,19 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
   }, [expenses, currentUser?.id, calculateUserShare]);
 
   const { total, personal, balance } = calculateTotals();
+  const balanceView = formatBalance(balance, currencyPreference, cardStrings);
+  const balanceText = balanceView.label ? `${balanceView.label} ${balanceView.amount}` : balanceView.amount;
+
+  const sections = useMemo(() => groupExpensesByDay(expenses), [expenses]);
+
+  const renderSectionHeader = useCallback(
+    ({ section }: { section: ExpenseDaySection }) => (
+      <Text style={styles.dateHeader} testID={`date-header-${section.key}`} accessibilityRole="header">
+        {section.title}
+      </Text>
+    ),
+    [],
+  );
 
   /**
    * Render empty state.
@@ -448,6 +486,7 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
   return (
     <SafeAreaView
       style={styles.container}
+      edges={['left', 'right', 'bottom']}
       testID="expense-list-screen"
     >
       <View style={styles.header}>
@@ -473,24 +512,50 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
         </TouchableOpacity>
       </View>
 
-      {expenses.length > 0 && (
+      {expenses.length > 0 && !summaryExpanded && (
+        <View style={styles.summaryCollapsed} testID="summary-card-collapsed">
+          <TouchableOpacity
+            style={styles.summaryCollapsedMain}
+            onPress={() => setSummaryExpanded(true)}
+            testID="summary-collapsed-row"
+            accessibilityRole="button"
+            accessibilityLabel={`${cardStrings.expandSummary}. ${cardStrings.balance}: ${balanceText}`}
+          >
+            <Text style={[styles.summaryLabel, { flexShrink: 0 }]}>{cardStrings.balance}</Text>
+            <Text
+              style={[styles.summaryCollapsedAmount, { color: balanceView.color, flexShrink: 1 }]}
+              numberOfLines={1}
+            >
+              {balanceText}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.summaryToggle}
+            onPress={() => setSummaryExpanded(true)}
+            testID="summary-toggle"
+            accessibilityRole="button"
+            accessibilityLabel={cardStrings.expandSummary}
+          >
+            <Text style={styles.cardToggleIcon}>▾</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {expenses.length > 0 && summaryExpanded && (
         <TouchableOpacity
           style={styles.summaryCard}
           testID="summary-card"
           accessible={true}
-          accessibilityLabel={`Total: ${currencyPreference} ${total.toFixed(2)}, Your share: ${currencyPreference} ${personal.toFixed(2)}, Balance: ${balance > 0 ? 'owed' : 'owe'} ${currencyPreference} ${Math.abs(balance).toFixed(2)}`}
+          accessibilityLabel={cardStrings.summaryA11y(
+            `${currencyPreference} ${total.toFixed(2)}`,
+            `${currencyPreference} ${personal.toFixed(2)}`,
+            balanceText,
+          )}
+          accessibilityActions={[{ name: 'toggleSummary', label: cardStrings.collapseSummary }]}
+          onAccessibilityAction={(event) => {
+            if (event.nativeEvent.actionName === 'toggleSummary') setSummaryExpanded(false);
+          }}
           onPress={() => {
-            console.log('📤 Navigating to Settlement with:', {
-              groupId,
-              groupName,
-              expenseCount: expenses.length,
-              expenseList: expenses.map(e => ({
-                id: e.id,
-                category: e.category,
-                amount: e.amount,
-                paidBy: e.paidBy?.name,
-              })),
-            });
             navigation.navigate('Settlement', {
               groupId,
               groupName,
@@ -502,36 +567,64 @@ function ExpenseListScreen({ navigation, route }: ExpenseListScreenProps) {
         >
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.summaryLabel}>Total</Text>
+              <Text style={styles.summaryLabel}>{cardStrings.total}</Text>
               <Text style={styles.summaryAmount}>
                 {currencyPreference} {total.toFixed(2)}
               </Text>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.summaryLabel}>My Personal</Text>
+              <Text style={styles.summaryLabel}>{cardStrings.myPersonal}</Text>
               <Text style={styles.summaryAmount}>
                 {currencyPreference} {personal.toFixed(2)}
               </Text>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.summaryLabel}>Balance</Text>
-              <Text style={[styles.summaryAmount, { color: balance >= 0 ? '#28a745' : '#dc3545' }]}>
-                {balance >= 0 ? 'Owed' : 'Owe'} {currencyPreference} {Math.abs(balance).toFixed(2)}
+              <Text style={styles.summaryLabel}>{cardStrings.balance}</Text>
+              <Text style={[styles.summaryAmount, { color: balanceView.color }]}>
+                {balanceText}
               </Text>
             </View>
           </View>
           
-          <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#e0e0e0' }}>
-            <Text style={{ fontSize: 12, color: '#0066cc', fontWeight: '500', textAlign: 'center' }}>
-              Tap to see settlement breakdown →
+          <View style={styles.summaryFooter}>
+            <Text style={styles.summaryLink}>
+              {cardStrings.settlementLink}
             </Text>
+            <TouchableOpacity
+              style={styles.summaryToggle}
+              onPress={(event) => {
+                // Keep the chevron tap from also opening Settlement on web, where presses bubble.
+                event?.stopPropagation?.();
+                setSummaryExpanded(false);
+              }}
+              testID="summary-toggle"
+              accessibilityRole="button"
+              accessibilityLabel={cardStrings.collapseSummary}
+            >
+              <Text style={styles.cardToggleIcon}>▴</Text>
+            </TouchableOpacity>
           </View>
         </TouchableOpacity>
       )}
 
-      <FlatList
-        data={expenses}
+      {expenses.length > 0 && (
+        <View style={styles.compactRow}>
+          <Text style={styles.compactLabel}>{cardStrings.compactView}</Text>
+          <Switch
+            value={compact}
+            onValueChange={setCompact}
+            testID="compact-view-switch"
+            accessibilityLabel={cardStrings.compactView}
+          />
+        </View>
+      )}
+
+      <SectionList
+        sections={sections}
+        extraData={isCollapsed}
         renderItem={renderExpenseItem}
+        renderSectionHeader={renderSectionHeader}
+        stickySectionHeadersEnabled={false}
         keyExtractor={(item) => item.id.toString()}
         ListEmptyComponent={renderEmptyState}
         refreshControl={
