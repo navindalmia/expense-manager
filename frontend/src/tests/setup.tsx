@@ -66,6 +66,7 @@ vi.mock('react-native', () => ({
   TextInput: ({ onChangeText, ...props }: any) => (
     <input {...props} onChange={(e: any) => onChangeText?.(e.target.value)} />
   ),
+  RefreshControl: () => null,
   Switch: ({ value, onValueChange, ...props }: { value?: boolean; onValueChange?: (v: boolean) => void } & Record<string, unknown>) => (
     <input type="checkbox" {...props} checked={!!value} onChange={(e: React.ChangeEvent<HTMLInputElement>) => onValueChange?.(e.target.checked)} />
   ),
