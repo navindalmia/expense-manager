@@ -45,6 +45,19 @@ vi.mock('react-native', () => ({
       ))}
     </div>
   ),
+  SectionList: ({ sections, renderItem, renderSectionHeader, ListEmptyComponent, ...props }: any) => (
+    <div {...props}>
+      {sections?.length === 0 && ListEmptyComponent ? <ListEmptyComponent /> : null}
+      {sections?.map((section: any, sIdx: number) => (
+        <div key={section.key ?? sIdx}>
+          {renderSectionHeader?.({ section })}
+          {section.data.map((item: any, idx: number) => (
+            <div key={idx}>{renderItem({ item, index: idx, section })}</div>
+          ))}
+        </div>
+      ))}
+    </div>
+  ),
   TouchableOpacity: ({ children, onPress, disabled, ...props }: any) => (
     <button {...props} onClick={disabled ? undefined : onPress} disabled={disabled}>
       {children}
@@ -52,6 +65,10 @@ vi.mock('react-native', () => ({
   ),
   TextInput: ({ onChangeText, ...props }: any) => (
     <input {...props} onChange={(e: any) => onChangeText?.(e.target.value)} />
+  ),
+  RefreshControl: () => null,
+  Switch: ({ value, onValueChange, ...props }: { value?: boolean; onValueChange?: (v: boolean) => void } & Record<string, unknown>) => (
+    <input type="checkbox" {...props} checked={!!value} onChange={(e: React.ChangeEvent<HTMLInputElement>) => onValueChange?.(e.target.checked)} />
   ),
   ActivityIndicator: (props: any) => <div {...props}>loading</div>,
   StyleSheet: { create: (styles: any) => styles },
