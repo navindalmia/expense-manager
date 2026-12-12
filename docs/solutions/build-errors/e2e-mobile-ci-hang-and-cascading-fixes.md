@@ -1,7 +1,7 @@
 ---
 title: "e2e-mobile CI job: from a 6h hang to a trustworthy green run"
 date: 2026-09-01
-last_updated: 2026-10-31
+last_updated: 2026-12-12
 category: build-errors
 module: ci-e2e-mobile
 problem_type: build_error
@@ -102,7 +102,7 @@ Layered on in this order, all in `.github/workflows/ci.yml` and `maestro-flows/v
     Unlike solution points 7-8 (per-flow dismiss taps, plus CPU/GPU emulator-option tuning to reduce how often the dialog fires), this suppresses the dialog class at the OS-settings level unconditionally — it doesn't rely on anticipating every point a flow might hit it. Confirmed fixed in CI run `36238074160`: login succeeded where it had previously failed.
 
 13. **(2026-09-27, PR #85, merged 2026-10-02) Once login worked, 6 of the 9 `assertScreenshot` baselines under `maestro-flows/visual/*.png` failed at 79-93% similarity against the unchanged 95% threshold**, because those baselines had been captured on a local Mac emulator rather than CI's own Linux/Android emulator — a genuine, systematic rendering difference, not a flake. Two further, independent causes compounded this on the grown 9-flow suite: missing fixtures (some flows need a multi-member group, an `e2e-paidby45-group`, and a fixed expense date the CI seed step didn't create) and launch-latency flakiness (a field-visibility check firing before the field had actually rendered after a cold app launch). PR #85's fix, all four changes together:
-    - Regenerated the 6 affected baseline `.png` files by downloading a passing run's `maestro-debug-output` artifact (`gh run download`) and using its real CI-emulator screenshots as the new baselines — the other 3 (`login-screen`, `add-expense-screen`, `create-group-currency-picker-screen`) were confirmed already correct and left untouched.
+    - Regenerated the 6 affected baseline `.png` files by downloading the `maestro-debug-output` artifact (`gh run download`) of a run where that flow's `assertScreenshot` FAILED (a passing run does not keep the image, see the 2026-12-12 correction under the baseline extraction steps) and using its real CI-emulator screenshots as the new baselines — the other 3 (`login-screen`, `add-expense-screen`, `create-group-currency-picker-screen`) were confirmed already correct and left untouched.
     - Seeded the fixtures the grown suite's flows actually need: 3-member groups, an 8-member group, and a fixed `expenseDate` field instead of `date -u` (a wall-clock date would silently re-break the baselines over time — the same trap this doc's existing fixture step already guards against elsewhere).
     - Replaced a plain visibility check with `extendedWaitUntil` (30s) on the first post-login field and `scrollUntilVisible` for a save button, to absorb real cold-start latency instead of racing a fixed short wait.
     - Retimed the job's step/job timeouts from durations actually measured on real CI runs.
@@ -161,6 +161,12 @@ Baselines always come from the CI emulator, never a local AVD:
 1. `gh run download <run-id> -D /tmp/maestro` (all shards' `maestro-debug-output-*` artifacts).
 2. For each flow, take `<timestamp>/<flow>/screenshots/step-NNN-assertScreenshot.png` and copy it to `maestro-flows/visual/<name>.png`, where `<name>` is the string passed to `assertScreenshot:` in the flow (a flow can assert several screenshots).
 3. Commit as `test(e2e): add <flow> baseline`, push, and let the next CI run confirm the baselines compare green.
+
+**Correction (2026-12-12, observed on PR #205 / PR #209 runs): the `step-NNN-assertScreenshot.png` image only exists in the artifact of a run where that `assertScreenshot` FAILED.** In a run where the check passed (run `48400262607`, shard 4/4, passed), inside the downloaded CI artifact (paths below are inside the artifact, not in the repo) the flow folder held only `commands.json`, `manifest.json`, a `screen-hierarchy` folder and the `tapOnElement` step screenshots (which showed the login screen), and no `assertScreenshot` image and no diff. In the failing run before it (`48394918220`) the same folder held a `screenshots` file named `step-017-assertScreenshot` and an `assert-screenshot` diff image for the same step. So step 2 above works only after a failing comparison. To refresh a baseline when the current one still passes (for example a small restyle that stays above 95%): either take the image from the failing run that first exposed the layout change, or push a throwaway branch whose `maestro-flows/visual/<name>.png` is deliberately different so the check fails and uploads the real screenshot, view the image, then copy it over the baseline. Do not record baselines on a local AVD (different architecture and fonts, see point 13).
+
+**The 95% threshold hides small restyles (2026-12-12).** After the baseline was refreshed at the layout change (PR #205, baseline commit since squashed away), later style-only edits (a "Paid by" pill, a bold name, a capital letter) still compared green on every shard although the baseline no longer showed them, because only a few percent of pixels changed. A green visual check therefore proves "close enough to the last baseline", not "matches what the owner approved". Refresh the baseline from the final approved layout before merging a UI PR, or accept the drift knowingly (it was accepted on PR #205).
+
+**Emulator flakes (2026-12-12):** a shard that fails with the Metro probe (`adb reverse`/emulator) or Gradle `BUILD FAILED in 40s` plus the 25-minute action timeout, while the same commit passed on the PR, is the emulator/adb flake. Re-run only the failed jobs: `gh api -X POST repos/<owner>/<repo>/actions/runs/<run-id>/rerun-failed-jobs` (the `gh run rerun --failed` CLI call timed out once on a slow API connection; the API call returned `{}` and the shard passed on the second attempt).
 
 ## Shared-APK topology and step budget (PR #129)
 
