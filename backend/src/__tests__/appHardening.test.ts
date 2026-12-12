@@ -147,6 +147,7 @@ describe('auth rate limiting', () => {
     ['/api/auth/login', 'LOGIN'],
     ['/api/auth/signup', 'SIGNUP'],
     ['/api/auth/verify-email', 'VERIFY_EMAIL'],
+    ['/api/auth/resend-verification', 'RESEND_VERIFICATION_IP'],
   ])('%s should return 429 with the i18n error after the limit', async (path, name) => {
     const app = loadApp({ NODE_ENV: 'development', RATE_LIMIT_DISABLED: undefined, [`RATE_LIMIT_${name}_MAX`]: '2' });
     const { resetRateLimitStore } = jest.requireActual('../middlewares/rateLimitMiddleware');
@@ -160,6 +161,25 @@ describe('auth rate limiting', () => {
       const json = (await res.json()) as { code: string; error: string };
       expect(json.code).toBe('RATE_LIMIT_EXCEEDED');
       expect(json.error).not.toBe('RATE_LIMIT.EXCEEDED'); // translated, not the raw key
+    });
+  });
+
+  it('should key the limit on the X-Forwarded-For client in production (one trusted proxy hop)', async () => {
+    const app = loadApp({ NODE_ENV: 'production', RATE_LIMIT_DISABLED: undefined, RATE_LIMIT_LOGIN_MAX: '1', TRUST_PROXY: undefined });
+    const { resetRateLimitStore } = jest.requireActual('../middlewares/rateLimitMiddleware');
+    resetRateLimitStore();
+    const login = (base: string, xff: string): Promise<Response> =>
+      fetch(`${base}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': xff },
+        body: '{}',
+      });
+    await withServer(app, async (base) => {
+      // Spoofed left-most entry must not matter: the right-most (proxy-appended) entry is the key.
+      expect((await login(base, '9.9.9.9, 198.51.100.1')).status).not.toBe(429);
+      expect((await login(base, '8.8.8.8, 198.51.100.1')).status).toBe(429);
+      // A different real client has its own bucket.
+      expect((await login(base, '8.8.8.8, 198.51.100.2')).status).not.toBe(429);
     });
   });
 

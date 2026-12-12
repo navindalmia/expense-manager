@@ -29,6 +29,13 @@ describe('validateRequiredEnv', () => {
   });
 });
 
+describe('validateRequiredEnv length boundary', () => {
+  it('should reject a 31 character secret and accept exactly 32 in production', () => {
+    expect(() => validateRequiredEnv({ NODE_ENV: 'production', JWT_SECRET: 'a'.repeat(31) })).toThrow(/too short/);
+    expect(() => validateRequiredEnv({ NODE_ENV: 'production', JWT_SECRET: 'a'.repeat(32) })).not.toThrow();
+  });
+});
+
 describe('getJwtSecret', () => {
   it('should return the configured secret', () => {
     expect(getJwtSecret({ JWT_SECRET: LONG })).toBe(LONG);
