@@ -7,6 +7,7 @@
  */
 
 import { http } from '../api/http';
+import type { Category } from './categoryService';
 
 /**
  * User entity from backend.
@@ -17,19 +18,6 @@ interface User {
   name: string;
   email: string;
 }
-
-/**
- * Category entity from backend.
- * Categorizes expenses (e.g., FOOD, TRAVEL, ENTERTAINMENT).
- */
-interface Category {
-  id: number;
-  code: string;
-  label: string;
-}
-
-/** Narrowed category embedded in a suggestion so its id always resolves to a label. */
-type SuggestedCategory = Category & { isActive?: boolean };
 
 /**
  * Expense entity as returned from backend.
@@ -205,7 +193,7 @@ export interface SuggestedExpenseMatch {
   title: string;
   amount: number;
   categoryId: number;
-  category?: SuggestedCategory;
+  category?: Category;
   labelId?: number | null;
   themeId?: number | null;
   splitWithIds: number[];

@@ -39,6 +39,12 @@ export interface CategoryDto {
   isOwn: boolean;
 }
 
+export interface CreateCategoryResult {
+  category: CategoryDto;
+  /** True only when a new row was inserted (not matched or reactivated). */
+  created: boolean;
+}
+
 function toCategoryDto(row: CategoryRow, userId: number): CategoryDto {
   return {
     id: row.id,
@@ -168,21 +174,22 @@ async function insertCategory(
   userId: number,
   label: string,
   resolveExisting: () => Promise<CategoryRow | null>
-): Promise<CategoryRow> {
+): Promise<{ row: CategoryRow; created: boolean }> {
   for (let attempt = 1; attempt <= CODE_COLLISION_RETRIES; attempt += 1) {
     const code = await generateUniqueCode(label);
     try {
-      return await prisma.category.create({
+      const row = await prisma.category.create({
         data: { code, label, userId, isActive: true },
         select: CATEGORY_ROW_SELECT,
       });
+      return { row, created: true };
     } catch (error) {
       if (!isCodeCollision(error)) {
         throw error;
       }
       const winner = await resolveExisting();
       if (winner) {
-        return winner;
+        return { row: winner, created: false };
       }
     }
   }
@@ -192,9 +199,9 @@ async function insertCategory(
 /**
  * Create a custom category, or return the existing one with the same normalized
  * name (built-in, own, or used in the caller's group). An own disabled match is
- * reactivated (R3).
+ * reactivated (R3). `created` is true only when a new row was inserted.
  */
-export async function createCategory(userId: number, label: string, groupId?: number): Promise<CategoryDto> {
+export async function createCategory(userId: number, label: string, groupId?: number): Promise<CreateCategoryResult> {
   if (groupId !== undefined) {
     await assertCallerInGroup(userId, groupId);
   }
@@ -204,16 +211,21 @@ export async function createCategory(userId: number, label: string, groupId?: nu
     throw new AppError('CATEGORY.LABEL_REQUIRED', 400, 'CATEGORY_LABEL_REQUIRED');
   }
 
+  let created = false;
   const findActiveVisible = (): Promise<CategoryRow | null> => findActiveVisibleByName(userId, groupId, key);
   const row = await findOrReactivate<CategoryRow>({
     findActiveVisible,
     findOwnDisabled: () => findOwnDisabledByName(userId, key),
     reactivate: (id) =>
       prisma.category.update({ where: { id }, data: { isActive: true }, select: CATEGORY_ROW_SELECT }),
-    create: () => insertCategory(userId, label, findActiveVisible),
+    create: async () => {
+      const inserted = await insertCategory(userId, label, findActiveVisible);
+      created = inserted.created;
+      return inserted.row;
+    },
   });
 
-  return toCategoryDto(row, userId);
+  return { category: toCategoryDto(row, userId), created };
 }
 
 /** Prisma where-fragment matching categories usable by the user (global or own). */
@@ -257,11 +269,11 @@ export async function assertCategoryPickable(userId: number, groupId: number, ca
  * their own custom category -- system categories (userId null) are not
  * user-disableable in this plan (see Scope Boundaries).
  */
-export async function disableCategory(userId: number, categoryId: number) {
+export async function disableCategory(userId: number, categoryId: number): Promise<CategoryDto> {
   const category = await prisma.category.findUnique({ where: { id: categoryId } });
 
   if (!category) {
-    throw new AppError('CATEGORY.NOT_FOUND', 404, 'CATEGORY_NOT_FOUND', { categoryId });
+    throw categoryNotFound(categoryId);
   }
 
   if (category.userId !== userId) {
@@ -272,8 +284,10 @@ export async function disableCategory(userId: number, categoryId: number) {
     throw new AppError('CATEGORY.ALREADY_DISABLED', 409, 'CATEGORY_ALREADY_DISABLED', { categoryId });
   }
 
-  return prisma.category.update({
+  const updated: CategoryRow = await prisma.category.update({
     where: { id: categoryId },
     data: { isActive: false },
+    select: CATEGORY_ROW_SELECT,
   });
+  return toCategoryDto(updated, userId);
 }

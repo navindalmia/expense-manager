@@ -6,7 +6,10 @@
 
 import { z } from 'zod';
 
-const groupIdSchema = z.coerce.number().int().positive();
+// Query-string values arrive as strings, so the query schema coerces; the JSON body
+// must carry a real positive integer (no coercion of booleans or arrays).
+const queryGroupIdSchema = z.coerce.number().int().positive();
+const bodyGroupIdSchema = z.number().int().positive();
 
 export const createCategorySchema = z.object({
   label: z
@@ -14,11 +17,11 @@ export const createCategorySchema = z.object({
     .trim()
     .min(1, 'Category label is required')
     .max(50, 'Category label must be less than 50 characters'),
-  groupId: groupIdSchema.optional(),
+  groupId: bodyGroupIdSchema.optional(),
 });
 
 export const listCategoriesQuerySchema = z.object({
-  groupId: groupIdSchema.optional(),
+  groupId: queryGroupIdSchema.optional(),
 });
 
 export type CreateCategoryRequest = z.infer<typeof createCategorySchema>;

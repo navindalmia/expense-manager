@@ -119,7 +119,7 @@ describe('CategoryService', () => {
     it('generates a unique slugified code and persists it with the caller\'s userId', async () => {
       (prisma.category.create as jest.Mock).mockResolvedValue(created);
 
-      const result = await categoryService.createCategory(OWNER_ID, 'Book Club');
+      const { category: result } = await categoryService.createCategory(OWNER_ID, 'Book Club');
 
       expect(prisma.category.create).toHaveBeenCalledWith({
         data: { code: 'CUSTOM_BOOK_CLUB', label: 'Book Club', userId: OWNER_ID, isActive: true },
@@ -161,7 +161,7 @@ describe('CategoryService', () => {
         .mockResolvedValueOnce({ id: 50, code: 'CUSTOM_BOOK_CLUB' })
         .mockResolvedValueOnce(null);
 
-      const result = await categoryService.createCategory(OWNER_ID, 'Book Club');
+      const { category: result } = await categoryService.createCategory(OWNER_ID, 'Book Club');
 
       expect(prisma.category.create).toHaveBeenCalledTimes(2);
       expect(result.code).toBe('CUSTOM_BOOK_CLUB_2');
@@ -172,7 +172,7 @@ describe('CategoryService', () => {
         { id: 1, code: 'FOOD', label: 'Food', userId: null, isActive: true },
       ]);
 
-      const result = await categoryService.createCategory(OWNER_ID, '  food ');
+      const { category: result } = await categoryService.createCategory(OWNER_ID, '  food ');
 
       expect(result.id).toBe(1);
       expect(result.isBuiltIn).toBe(true);
@@ -186,7 +186,7 @@ describe('CategoryService', () => {
         { id: 20, code: 'CUSTOM_PADEL', label: 'Padel', userId: OTHER_USER_ID, isActive: true },
       ]);
 
-      const result = await categoryService.createCategory(OWNER_ID, 'padel ', GROUP_ID);
+      const { category: result } = await categoryService.createCategory(OWNER_ID, 'padel ', GROUP_ID);
 
       expect(result).toMatchObject({ id: 20, isOwn: false });
       expect(prisma.category.create).not.toHaveBeenCalled();
@@ -206,7 +206,7 @@ describe('CategoryService', () => {
         { id: 21, code: 'CUSTOM_PADEL_2', label: 'PADEL', userId: OWNER_ID, isActive: true },
       ]);
 
-      const result = await categoryService.createCategory(OWNER_ID, 'Padel');
+      const { category: result } = await categoryService.createCategory(OWNER_ID, 'Padel');
 
       expect(result.id).toBe(21);
     });
@@ -223,7 +223,7 @@ describe('CategoryService', () => {
         isActive: true,
       });
 
-      const result = await categoryService.createCategory(OWNER_ID, 'PADEL');
+      const { category: result } = await categoryService.createCategory(OWNER_ID, 'PADEL');
 
       expect(prisma.category.update).toHaveBeenCalledWith(
         expect.objectContaining({ where: { id: 40 }, data: { isActive: true } })
@@ -238,7 +238,7 @@ describe('CategoryService', () => {
       ]);
       (prisma.category.create as jest.Mock).mockResolvedValue({ ...created, id: 61, label: 'abc' });
 
-      const result = await categoryService.createCategory(OWNER_ID, 'abc');
+      const { category: result } = await categoryService.createCategory(OWNER_ID, 'abc');
 
       expect(result.id).toBe(61);
       expect(prisma.category.create).toHaveBeenCalled();
@@ -309,6 +309,7 @@ describe('CategoryService', () => {
       expect(prisma.category.update).toHaveBeenCalledWith({
         where: { id: 9 },
         data: { isActive: false },
+        select: expect.any(Object),
       });
       expect(result.isActive).toBe(false);
     });

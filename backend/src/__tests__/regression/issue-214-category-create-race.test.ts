@@ -27,9 +27,10 @@ describe('issue #214: concurrent same-name category create', () => {
       .mockResolvedValueOnce([winner]); // re-resolve after P2002
     (prisma.category.create as jest.Mock).mockRejectedValueOnce(conflict());
 
-    const result = await categoryService.createCategory(USER_ID, 'Padel');
+    const { category, created } = await categoryService.createCategory(USER_ID, 'Padel');
 
-    expect(result.id).toBe(50);
+    expect(category.id).toBe(50);
+    expect(created).toBe(false);
     expect(prisma.category.create).toHaveBeenCalledTimes(1);
   });
 

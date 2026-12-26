@@ -88,10 +88,8 @@ describe('Category Controller', () => {
     it('creates a category for the authenticated user and returns 201', async () => {
       req.body = { label: 'Book Club' };
       (categoryService.createCategory as jest.Mock).mockResolvedValue({
-        id: 9,
-        code: 'CUSTOM_BOOK_CLUB',
-        label: 'Book Club',
-        userId: USER_ID,
+        category: { id: 9, code: 'CUSTOM_BOOK_CLUB', label: 'Book Club', userId: USER_ID },
+        created: true,
       });
 
       await createCategory(req as Request, res as Response, next);
@@ -103,7 +101,7 @@ describe('Category Controller', () => {
 
     it('passes the optional groupId from the body to the service', async () => {
       req.body = { label: 'Padel', groupId: 7 };
-      (categoryService.createCategory as jest.Mock).mockResolvedValue({ id: 20, label: 'Padel' });
+      (categoryService.createCategory as jest.Mock).mockResolvedValue({ category: { id: 20, label: 'Padel' }, created: false });
 
       await createCategory(req as Request, res as Response, next);
 

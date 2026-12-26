@@ -35,17 +35,20 @@ export async function getCategories(req: Request, res: Response, next: NextFunct
  * POST /api/categories
  *
  * Create a custom category owned by the calling user, or return the existing
- * one with the same name (optionally in the context of ?groupId in the body).
+ * one with the same name (optionally in the context of groupId in the body).
+ * Responds 201 for a new row, 200 for a matched or reactivated one.
  */
 export async function createCategory(req: Request, res: Response, next: NextFunction) {
   try {
     const validated = validateCreateCategoryInput(req.body);
     const userId = req.user!.id;
 
-    const category = await categoryService.createCategory(userId, validated.label, validated.groupId);
+    const { category, created } = await categoryService.createCategory(userId, validated.label, validated.groupId);
 
-    res.status(201).json({
-      statusCode: 201,
+    // 201 only for a newly inserted row; an existing or reactivated match is 200.
+    const statusCode = created ? 201 : 200;
+    res.status(statusCode).json({
+      statusCode,
       data: category,
     });
   } catch (error) {
