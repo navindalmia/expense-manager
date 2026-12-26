@@ -7,18 +7,20 @@
 
 import { Request, Response, NextFunction } from 'express';
 import * as categoryService from '../services/categoryService';
-import { validateCreateCategoryInput } from '../schemas/categorySchema';
+import { validateCreateCategoryInput, validateListCategoriesQuery } from '../schemas/categorySchema';
 
 /**
  * GET /api/categories
  *
- * Returns the 7 seeded system categories plus the caller's own active
- * custom categories.
+ * Returns the system categories plus the caller's own active custom
+ * categories. With ?groupId=, also the categories used in that group
+ * (the caller must be a member).
  */
 export async function getCategories(req: Request, res: Response, next: NextFunction) {
   try {
     const userId = req.user!.id;
-    const categories = await categoryService.listCategories(userId);
+    const { groupId } = validateListCategoriesQuery(req.query);
+    const categories = await categoryService.listCategories(userId, groupId);
 
     res.status(200).json({
       statusCode: 200,
@@ -32,14 +34,15 @@ export async function getCategories(req: Request, res: Response, next: NextFunct
 /**
  * POST /api/categories
  *
- * Create a custom category owned by the calling user.
+ * Create a custom category owned by the calling user, or return the existing
+ * one with the same name (optionally in the context of ?groupId in the body).
  */
 export async function createCategory(req: Request, res: Response, next: NextFunction) {
   try {
     const validated = validateCreateCategoryInput(req.body);
     const userId = req.user!.id;
 
-    const category = await categoryService.createCategory(userId, validated.label);
+    const category = await categoryService.createCategory(userId, validated.label, validated.groupId);
 
     res.status(201).json({
       statusCode: 201,
