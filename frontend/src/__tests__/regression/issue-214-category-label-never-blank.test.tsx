@@ -8,6 +8,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, waitFor, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import EditExpenseScreen from '../../screens/EditExpenseScreen';
 import type { EditExpenseScreenProps } from '../../types/navigation';
 
@@ -108,13 +109,23 @@ describe('issue #214: category label is never blank', () => {
   });
 
   it('should reuse an existing row returned by create without listing it twice', async () => {
+    const user = userEvent.setup();
     vi.mocked(createCategory).mockResolvedValue({ id: 1, code: 'FOOD', label: 'Food' } as Awaited<ReturnType<typeof createCategory>>);
     const { container } = renderScreen(42);
     await waitFor(() =>
       expect(byTestId(container, 'edit-expense-category-picker-button')?.textContent).toContain('Padel')
     );
 
-    fireEvent.click(byTestId(container, 'edit-expense-category-picker-button') as HTMLElement);
+    await user.click(byTestId(container, 'edit-expense-category-picker-button') as HTMLElement);
+    await user.click(byTestId(container, 'edit-expense-category-add-new-button') as HTMLElement);
+    await user.type(byTestId(container, 'edit-expense-category-create-input') as HTMLElement, 'food');
+    await user.click(byTestId(container, 'edit-expense-category-create-submit-button') as HTMLElement);
+
+    await waitFor(() => expect(createCategory).toHaveBeenCalledWith('food', GROUP_ID));
+    await waitFor(() =>
+      expect(byTestId(container, 'edit-expense-category-picker-button')?.textContent).toContain('Food')
+    );
+    await user.click(byTestId(container, 'edit-expense-category-picker-button') as HTMLElement);
     expect(container.querySelectorAll('[testid="edit-expense-category-option-1"]').length).toBe(1);
   });
 
