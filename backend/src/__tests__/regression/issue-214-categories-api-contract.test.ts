@@ -9,6 +9,12 @@ import * as categoryController from '../../controllers/categoryController';
 import * as categoryService from '../../services/categoryService';
 import { createCategorySchema, listCategoriesQuerySchema } from '../../schemas/categorySchema';
 import prisma from '../../lib/prisma';
+import express from 'express';
+import type { AddressInfo } from 'net';
+import i18next from '../../utils/i18n';
+import { i18nMiddleware } from '../../middlewares/i18nMiddleware';
+import { errorHandler } from '../../middlewares/errorHandler';
+import { AppError } from '../../errors/AppError';
 
 jest.mock('../../lib/prisma');
 
@@ -37,7 +43,9 @@ const row = (id: number, label: string, userId: number | null) => ({
 });
 
 describe('issue #214: categories API contract', () => {
-  beforeEach(() => jest.restoreAllMocks());
+  beforeEach(() => jest.resetAllMocks());
+  // resetAllMocks clears call state but keeps spyOn replacements; restore them.
+  afterEach(() => jest.restoreAllMocks());
 
   it('should answer 200 when create matched an existing row and 201 when it inserted a new one', async () => {
     const dto = { id: 9, code: 'C', label: 'Padel', isActive: true, isBuiltIn: false, isOwn: true };
@@ -57,12 +65,17 @@ describe('issue #214: categories API contract', () => {
     expect((await categoryService.createCategory(USER_ID, 'Gym')).created).toBe(true);
   });
 
-  it('should return the disabled category as a DTO without userId', async () => {
-    jest.spyOn(categoryService, 'disableCategory').mockResolvedValue(
-      { id: 9, code: 'C', label: 'Padel', isActive: false, isBuiltIn: false, isOwn: true }
-    );
+  it('should return the disabled category as a DTO without userId or createdAt from the real service', async () => {
+    (prisma.category.findUnique as jest.Mock).mockResolvedValue(row(9, 'Padel', USER_ID));
+    (prisma.category.update as jest.Mock).mockResolvedValue({
+      ...row(9, 'Padel', USER_ID),
+      isActive: false,
+      createdAt: new Date('2026-01-01'),
+    });
     const { body } = await run(categoryController.disableCategory, { params: { id: '9' } as never });
-    expect((body as { data: object }).data).not.toHaveProperty('userId');
+    const data = (body as { data: object }).data;
+    expect(data).not.toHaveProperty('userId');
+    expect(data).not.toHaveProperty('createdAt');
   });
 
   it('should map a disabled row through the DTO in the service', async () => {
@@ -103,5 +116,37 @@ describe('issue #214: categories API contract', () => {
       statusCode: 404,
       message: 'CATEGORY.NOT_FOUND',
     });
+  });
+
+  it('should render the 409 CATEGORY.CREATE_CONFLICT AppError as a translated body in en and fr', async () => {
+    if (!i18next.isInitialized) {
+      await new Promise<void>((resolve) => i18next.on('initialized', () => resolve()));
+    }
+    await i18next.loadLanguages(['en', 'fr']);
+    const app = express();
+    app.use(i18nMiddleware);
+    app.get('/conflict', (_req, _res, next) => {
+      next(new AppError('CATEGORY.CREATE_CONFLICT', 409, 'CATEGORY_CREATE_CONFLICT'));
+    });
+    app.use(errorHandler);
+    const server = app.listen(0);
+    const { port } = server.address() as AddressInfo;
+    const call = async (lang: string): Promise<{ status: number; body: { error: string; code: string } }> => {
+      const res = await fetch(`http://127.0.0.1:${port}/conflict`, { headers: { 'accept-language': lang } });
+      return { status: res.status, body: (await res.json()) as { error: string; code: string } };
+    };
+    try {
+      const en = await call('en');
+      const fr = await call('fr');
+      expect(en.status).toBe(409);
+      expect(en.body.code).toBe('CATEGORY_CREATE_CONFLICT');
+      expect(en.body.error).toBe(i18next.t('CATEGORY.CREATE_CONFLICT', { lng: 'en' }));
+      expect(en.body.error).not.toBe('CATEGORY.CREATE_CONFLICT');
+      expect(fr.body.code).toBe('CATEGORY_CREATE_CONFLICT');
+      expect(fr.body.error).toBe(i18next.t('CATEGORY.CREATE_CONFLICT', { lng: 'fr' }));
+      expect(fr.body.error).not.toBe(en.body.error);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

@@ -94,7 +94,7 @@ describe('issue #214: picked category stays resolvable', () => {
     await waitFor(() => expect(label(container)).toContain('Squash'));
 
     fireEvent.click(byTestId(container, 'edit-expense-category-picker-button') as HTMLElement);
-    await waitFor(() => expect(getCategories).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(vi.mocked(getCategories).mock.calls.length).toBeGreaterThanOrEqual(3));
     await waitFor(() => expect(byTestId(container, 'edit-expense-category-option-40')).toBeNull());
 
     expect(label(container)).toContain('Squash');

@@ -4,6 +4,7 @@
  * query, and each match/suggestion carries its category so the client can label it.
  */
 import * as expenseService from '../../services/expenseService';
+import { CATEGORY_PUBLIC_SELECT } from '../../services/categoryService';
 import prisma from '../../lib/prisma';
 
 jest.mock('../../lib/prisma');
@@ -36,5 +37,12 @@ describe('issue #214: similar-expense suggestions and disabled categories', () =
     const [match] = await expenseService.findSimilarExpenses(USER_ID, 'padel');
 
     expect(match?.category).toEqual({ id: 12, code: 'CUSTOM_PADEL', label: 'Padel', isActive: true });
+  });
+
+  it('should request CATEGORY_PUBLIC_SELECT for the included category', async () => {
+    await expenseService.findSimilarExpenses(USER_ID, 'padel');
+
+    const args = (prisma.expense.findMany as jest.Mock).mock.calls[0][0];
+    expect(args.select.category).toEqual({ select: CATEGORY_PUBLIC_SELECT });
   });
 });
