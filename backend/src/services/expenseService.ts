@@ -22,11 +22,6 @@ const SUGGESTION_LIMIT = 5;
 // Most recent expenses scanned for autocomplete, to bound memory per keystroke
 const SUGGESTION_CANDIDATE_CAP = 500;
 
-/**
- * Prefill payload returned alongside each suggested match -- deliberately
- * omits expenseDate (AE2): the frontend always defaults the date to today
- * rather than reusing a past expense's date.
- */
 /** Narrowed category shape that may leave the server. */
 export interface CategoryPublic {
   id: number;
@@ -35,6 +30,11 @@ export interface CategoryPublic {
   isActive: boolean;
 }
 
+/**
+ * Prefill payload returned alongside each suggested match -- deliberately
+ * omits expenseDate (AE2): the frontend always defaults the date to today
+ * rather than reusing a past expense's date.
+ */
 export interface SimilarExpenseMatch {
   expenseId: number;
   title: string;
