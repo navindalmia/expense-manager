@@ -848,7 +848,7 @@ describe('ExpenseService', () => {
       const matches = await expenseService.findSimilarExpenses(1, 'Fuel');
 
       expect(prisma.expense.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { groupId: { in: [1, 2] }, category: { OR: [{ userId: null }, { userId: 1 }] } } })
+        expect.objectContaining({ where: { groupId: { in: [1, 2] }, category: { isActive: true, OR: [{ userId: null }, { userId: 1 }] } } })
       );
       expect(matches).toEqual([]);
     });

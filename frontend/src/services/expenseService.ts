@@ -214,7 +214,6 @@ export interface SuggestedExpenseMatch {
 interface CategorySuggestion {
   categoryId: number;
   code: string;
-  category?: SuggestedCategory;
   source?: 'history' | 'keyword';
 }
 

@@ -27,11 +27,20 @@ const SUGGESTION_CANDIDATE_CAP = 500;
  * omits expenseDate (AE2): the frontend always defaults the date to today
  * rather than reusing a past expense's date.
  */
+/** Narrowed category shape that may leave the server. */
+export interface CategoryPublic {
+  id: number;
+  code: string;
+  label: string;
+  isActive: boolean;
+}
+
 export interface SimilarExpenseMatch {
   expenseId: number;
   title: string;
   amount: number;
   categoryId: number;
+  category?: CategoryPublic;
   labelId?: number | null;
   themeId?: number | null;
   splitWithIds: number[];
@@ -653,12 +662,13 @@ export async function findSimilarExpenses(
     }
 
     const candidates = await prisma.expense.findMany({
-      where: { groupId: { in: accessibleGroupIds }, category: usableCategoryWhere(userId) },
+      where: { groupId: { in: accessibleGroupIds }, category: { isActive: true, ...usableCategoryWhere(userId) } },
       select: {
         id: true,
         title: true,
         amount: true,
         categoryId: true,
+        category: { select: CATEGORY_PUBLIC_SELECT },
         labelId: true,
         themeId: true,
         expenseDate: true,
@@ -680,6 +690,7 @@ export async function findSimilarExpenses(
       title: item.title,
       amount: item.amount,
       categoryId: item.categoryId,
+      category: item.category,
       labelId: item.labelId,
       themeId: item.themeId,
       splitWithIds: item.splitWith.map((member: { id: number }) => member.id),

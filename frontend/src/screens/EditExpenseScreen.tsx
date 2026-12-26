@@ -174,7 +174,6 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
           }
           setSuggestedMatches(result.matches);
           if (result.categorySuggestion && !categoryTouchedRef.current) {
-            retainCategory(result.categorySuggestion.category);
             updateField('category', result.categorySuggestion.categoryId);
             setSuggestedCategoryId(result.categorySuggestion.categoryId);
           } else {

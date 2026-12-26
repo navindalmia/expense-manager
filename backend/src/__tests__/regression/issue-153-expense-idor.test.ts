@@ -273,7 +273,7 @@ describe('issue #153: expense access is scoped to the caller', () => {
 
       const args = (prisma.expense.findMany as jest.Mock).mock.calls[0][0];
       expect(args.where.groupId).toEqual({ in: [1] });
-      expect(args.where.category).toEqual({ OR: [{ userId: null }, { userId: ALICE }] });
+      expect(args.where.category).toEqual({ isActive: true, OR: [{ userId: null }, { userId: ALICE }] });
       expect(matches.map((m) => m.categoryId)).toEqual([8]);
     });
   });
