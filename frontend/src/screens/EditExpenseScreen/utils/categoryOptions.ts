@@ -18,8 +18,11 @@ export interface CategoryOptions {
   pickerCategories: Category[];
 }
 
-function nameKey(label: string): string {
-  return label.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+// Mirror of backend lib/normalizeName.ts INVISIBLE_CHARS: keep identical.
+const INVISIBLE_CHARS = /[\p{Cf}\u180E\u200B-\u200D\u2060\uFEFF]/gu;
+
+export function nameKey(label: string): string {
+  return label.replace(INVISIBLE_CHARS, '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
 function dedupeById(categories: Category[]): Category[] {
