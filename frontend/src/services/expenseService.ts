@@ -28,6 +28,9 @@ interface Category {
   label: string;
 }
 
+/** Narrowed category embedded in a suggestion so its id always resolves to a label. */
+type SuggestedCategory = Category & { isActive?: boolean };
+
 /**
  * Expense entity as returned from backend.
  * Complete expense record with relationships (User, Category, splitWith).
@@ -202,6 +205,7 @@ export interface SuggestedExpenseMatch {
   title: string;
   amount: number;
   categoryId: number;
+  category?: SuggestedCategory;
   labelId?: number | null;
   themeId?: number | null;
   splitWithIds: number[];
@@ -210,6 +214,7 @@ export interface SuggestedExpenseMatch {
 interface CategorySuggestion {
   categoryId: number;
   code: string;
+  category?: SuggestedCategory;
   source?: 'history' | 'keyword';
 }
 

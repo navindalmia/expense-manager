@@ -60,7 +60,12 @@ export function useExpenseData(expenseId: number | null | undefined, groupId: nu
         // ✅ Fetch all data sources IN PARALLEL
         const [fetchedExpense, fetchedCategories, fetchedLabels, fetchedThemes, group] = await Promise.all([
           expensePromise,
-          getCategories(groupId),
+          // Categories are only the picker's source: the expense's embedded category still
+          // renders and saves, so a failed load (e.g. 403/404 on groupId) must not block the form.
+          getCategories(groupId).catch((categoryError: unknown): Category[] => {
+            logger.warn('Failed to load categories for expense form', { error: getErrorMessage(categoryError) });
+            return [];
+          }),
           getLabels(),
           // Theme is an optional tag -- a failed theme load must not block the whole form.
           getThemes().catch((themeError: unknown): Theme[] => {

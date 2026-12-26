@@ -99,10 +99,17 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
   // The picker re-reads the group's category set each time it opens, so a
   // category another member just started using appears without leaving the screen.
   const [refreshedCategories, setRefreshedCategories] = useState<Category[] | null>(null);
+  // Categories the user picked or was suggested: kept so the field label can always
+  // resolve the selected id, even after a refresh drops it or name de-dup hides it.
+  const [pickedCategories, setPickedCategories] = useState<Category[]>([]);
+  const retainCategory = useCallback((category: Category | undefined) => {
+    if (category) setPickedCategories((prev) => (prev.some((c) => c.id === category.id) ? prev : [...prev, category]));
+  }, []);
   const { displayCategories, pickerCategories } = buildCategoryOptions(
     refreshedCategories ?? fetchedCategories,
     extraCategories,
-    expense?.category
+    expense?.category,
+    [...pickedCategories, ...fetchedCategories]
   );
   // Used for the default-to-Other lookup (built-ins are always in the picker set)
   const categories = pickerCategories;
@@ -167,6 +174,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
           }
           setSuggestedMatches(result.matches);
           if (result.categorySuggestion && !categoryTouchedRef.current) {
+            retainCategory(result.categorySuggestion.category);
             updateField('category', result.categorySuggestion.categoryId);
             setSuggestedCategoryId(result.categorySuggestion.categoryId);
           } else {
@@ -206,6 +214,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
       updateField('themeId', match.themeId);
     }
     updateField('amount', match.amount.toString());
+    retainCategory(match.category);
     updateField('category', match.categoryId);
     // Belt-and-suspenders per AE2: always default to today client-side even
     // though the backend already omits expenseDate from the payload.
@@ -223,7 +232,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
     match.splitWithIds.filter((memberId) => groupMemberIds.has(memberId)).forEach((memberId) => addMember(memberId));
     setSuggestedMatches([]);
     setSuggestedCategoryId(null);
-  }, [updateField, addMember, groupMembers, labels, themes, cancelPendingSuggestion, pinCaretAtEnd]);
+  }, [updateField, addMember, groupMembers, labels, themes, cancelPendingSuggestion, pinCaretAtEnd, retainCategory]);
 
   // Set header with group name on the right and title
   useEffect(() => {
@@ -517,6 +526,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
           onSelect={(item) => {
             cancelPendingSuggestion();
             categoryTouchedRef.current = true;
+            retainCategory(pickerCategories.find((c) => c.id === item.id));
             updateField('category', item.id);
           }}
           onCreateNew={async (name) => {
@@ -524,6 +534,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
             categoryTouchedRef.current = true;
             const created = await createCategory(name, groupId);
             setExtraCategories(prev => [...prev, created]);
+            retainCategory(created);
             return { id: created.id, name: created.label };
           }}
           onClose={() => setShowCategoryPicker(false)}

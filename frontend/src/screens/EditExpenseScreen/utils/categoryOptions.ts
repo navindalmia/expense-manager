@@ -6,6 +6,9 @@
  * - pickerCategories: what the user may choose. A category not in the fetched
  *   set is offered only while it is active, and never as a second row for a
  *   name already listed.
+ * - retained: categories the user picked or was suggested, plus every list
+ *   fetched earlier. They stay resolvable for the label even after a refresh
+ *   drops them or name de-dup hides them, but are never offered as picks.
  */
 
 import type { Category } from '../../../services/categoryService';
@@ -27,7 +30,8 @@ function dedupeById(categories: Category[]): Category[] {
 export function buildCategoryOptions(
   fetched: Category[],
   created: Category[],
-  current: Category | null | undefined
+  current: Category | null | undefined,
+  retained: Category[] = []
 ): CategoryOptions {
   const pickerCategories = dedupeById([...fetched, ...created]);
   const displayCategories = [...pickerCategories];
@@ -37,6 +41,12 @@ export function buildCategoryOptions(
     const nameListed = pickerCategories.some((c) => nameKey(c.label) === nameKey(current.label));
     if (current.isActive !== false && !nameListed) {
       pickerCategories.push(current);
+    }
+  }
+
+  for (const category of retained) {
+    if (!displayCategories.some((c) => c.id === category.id)) {
+      displayCategories.push(category);
     }
   }
 
