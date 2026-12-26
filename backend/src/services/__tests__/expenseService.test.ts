@@ -11,6 +11,7 @@ import { Currency, SplitType } from '@prisma/client';
 import { AppError } from '../../errors/AppError';
 import { accessibleGroupWhere } from '../groupGuards';
 import { SAFE_USER_SELECT } from '../../lib/safeUserSelect';
+import { CATEGORY_PUBLIC_SELECT } from '../categoryService';
 
 jest.mock('../../lib/prisma');
 jest.mock('../../utils/cleanData', () => ({
@@ -38,7 +39,7 @@ describe('ExpenseService', () => {
     // createExpense verifies category and currency exist before writing
     (prisma.category.findUnique as jest.Mock).mockImplementation(
       ({ where }: { where: { id: number } }) =>
-        Promise.resolve({ id: where.id, code: 'FOOD', label: 'Food', userId: null })
+        Promise.resolve({ id: where.id, code: 'FOOD', label: 'Food', userId: null, isActive: true })
     );
     (prisma.currency.findUnique as jest.Mock).mockImplementation(
       ({ where }: { where: { code: string } }) =>
@@ -91,7 +92,7 @@ describe('ExpenseService', () => {
         where: { group: accessibleGroupWhere(1) },
         include: {
           paidBy: { select: SAFE_USER_SELECT },
-          category: true,
+          category: { select: CATEGORY_PUBLIC_SELECT },
           splitWith: { select: SAFE_USER_SELECT },
         },
       });

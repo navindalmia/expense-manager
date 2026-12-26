@@ -253,9 +253,3 @@ export async function disableCategory(userId: number, categoryId: number) {
     data: { isActive: false },
   });
 }
-
-export function assertCategoryUsable(category: { id: number; userId: number | null }, userId: number): void {
-  if (category.userId !== null && category.userId !== userId) {
-    throw new AppError('CATEGORY.NOT_FOUND', 404, 'CATEGORY_NOT_FOUND', { categoryId: category.id });
-  }
-}

@@ -16,7 +16,7 @@ import { assertThemeVisible } from "./themeService";
 import { rankMatches } from "../lib/fuzzyMatch";
 import { suggestCategoryCode } from "../lib/categoryKeywordDictionary";
 import { assertGroupActive, assertGroupMember, assertExpenseAccess, expenseNotFound, isGroupMember, accessibleGroupWhere } from './groupGuards';
-import { assertCategoryUsable, usableCategoryWhere } from './categoryService';
+import { assertCategoryPickable, usableCategoryWhere, CATEGORY_PUBLIC_SELECT } from './categoryService';
 
 const SUGGESTION_LIMIT = 5;
 // Most recent expenses scanned for autocomplete, to bound memory per keystroke
@@ -70,7 +70,7 @@ export async function getGroupExpenses(groupId: number, userId: number) {
         paidBy: {
           select: SAFE_USER_SELECT,
         },
-        category: true,
+        category: { select: CATEGORY_PUBLIC_SELECT },
         splitWith: {
           select: SAFE_USER_SELECT,
         },
@@ -87,7 +87,7 @@ export async function getGroupExpenses(groupId: number, userId: number) {
 }
 
 type ExpenseWithRelations = Prisma.ExpenseGetPayload<{
-  include: { paidBy: { select: typeof SAFE_USER_SELECT }; category: true; splitWith: { select: typeof SAFE_USER_SELECT } };
+  include: { paidBy: { select: typeof SAFE_USER_SELECT }; category: { select: typeof CATEGORY_PUBLIC_SELECT }; splitWith: { select: typeof SAFE_USER_SELECT } };
 }>;
 
 /**
@@ -100,7 +100,7 @@ export async function getAllExpenses(userId: number): Promise<ExpenseWithRelatio
     where: { group: accessibleGroupWhere(userId) },
     include: {
       paidBy: { select: SAFE_USER_SELECT },
-      category: true,
+      category: { select: CATEGORY_PUBLIC_SELECT },
       splitWith: { select: SAFE_USER_SELECT },
     },
   });
@@ -194,20 +194,8 @@ export async function createExpense(data: {
       );
     }
 
-    // Look up category to verify it exists
-    const categoryRecord = await prisma.category.findUnique({
-      where: { id: categoryId },
-    });
-
-    if (!categoryRecord) {
-      throw new AppError(
-        'Category not found',
-        404,
-        'CATEGORY_NOT_FOUND',
-        { categoryId }
-      );
-    }
-    assertCategoryUsable(categoryRecord, requesterId);
+    // Disabled or out-of-group categories are rejected (404, same as missing)
+    await assertCategoryPickable(requesterId, groupId, categoryId);
 
     // Look up currency by code to get ID
     const currencyRecord = await prisma.currency.findUnique({
@@ -261,7 +249,7 @@ export async function createExpense(data: {
       include: {
         currency: { select: { id: true, code: true, label: true } },
         paidBy: { select: SAFE_USER_SELECT },
-        category: true,
+        category: { select: CATEGORY_PUBLIC_SELECT },
         splitWith: { select: SAFE_USER_SELECT },
       },
     });
@@ -376,7 +364,7 @@ export async function getExpenseById(expenseId: number, userId: number) {
         },
         currency: { select: { id: true, code: true, label: true } },
         paidBy: { select: SAFE_USER_SELECT },
-        category: true,
+        category: { select: CATEGORY_PUBLIC_SELECT },
         splitWith: { select: SAFE_USER_SELECT },
       },
     });
@@ -473,20 +461,10 @@ export async function updateExpense(
 
     const finalAmount = amount ?? expense.amount;
 
-    // Validate category if provided
-    // Categories can be per-user: the edit form resubmits the existing one on
-    // every save (possibly by another member), so only validate on change.
-    if (categoryId !== undefined) {
-      const categoryRecord = await prisma.category.findUnique({
-        where: { id: categoryId },
-      });
-
-      if (!categoryRecord) {
-        throw new AppError('Category not found', 404, 'CATEGORY_NOT_FOUND', { categoryId });
-      }
-      if (categoryId !== expense.categoryId) {
-        assertCategoryUsable(categoryRecord, userId);
-      }
+    // Categories can be another member's or since disabled: the edit form resubmits
+    // the existing one on every save, so only a changed category is validated.
+    if (categoryId !== undefined && categoryId !== expense.categoryId) {
+      await assertCategoryPickable(userId, expense.group.id, categoryId);
     }
 
     // Newly-added split participants must belong to the group; members already
@@ -589,7 +567,7 @@ export async function updateExpense(
       include: {
         currency: { select: { id: true, code: true, label: true } },
         paidBy: { select: SAFE_USER_SELECT },
-        category: true,
+        category: { select: CATEGORY_PUBLIC_SELECT },
         splitWith: { select: SAFE_USER_SELECT },
       },
     });
