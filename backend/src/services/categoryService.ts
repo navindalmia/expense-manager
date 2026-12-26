@@ -8,21 +8,106 @@
  * KTD7 for the ownership model this mirrors across Theme/Label too.
  */
 
+import { Prisma } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { AppError } from '../errors/AppError';
+import { findOrReactivate } from '../lib/masterDataLookup';
+import { normalizeName } from '../lib/normalizeName';
+import { assertGroupActive, assertGroupMember } from './groupGuards';
+
+/** Fields of a category row that may leave the server (never another member's userId, KTD4). */
+export const CATEGORY_PUBLIC_SELECT = { id: true, code: true, label: true, isActive: true } as const;
+
+const CATEGORY_ROW_SELECT = { ...CATEGORY_PUBLIC_SELECT, userId: true } as const;
+
+const CODE_COLLISION_RETRIES = 3;
+
+interface CategoryRow {
+  id: number;
+  code: string;
+  label: string;
+  isActive: boolean;
+  userId: number | null;
+}
+
+export interface CategoryDto {
+  id: number;
+  code: string;
+  label: string;
+  isActive: boolean;
+  isBuiltIn: boolean;
+  isOwn: boolean;
+}
+
+function toCategoryDto(row: CategoryRow, userId: number): CategoryDto {
+  return {
+    id: row.id,
+    code: row.code,
+    label: row.label,
+    isActive: row.isActive,
+    isBuiltIn: row.userId === null,
+    isOwn: row.userId === userId,
+  };
+}
+
+/** Lower is better: own, then built-in, then another member's (R4). */
+function precedence(row: CategoryRow, userId: number): number {
+  if (row.userId === userId) return 0;
+  return row.userId === null ? 1 : 2;
+}
 
 /**
- * List categories visible to a user: system/global (userId null) plus
- * their own active custom categories.
+ * Picker set (KTD1): active categories that are built-in, owned by the caller, or
+ * (when a group is given) used by at least one expense in that group.
  */
-export async function listCategories(userId: number) {
-  return prisma.category.findMany({
-    where: {
-      isActive: true,
-      OR: [{ userId: null }, { userId }],
-    },
-    orderBy: { label: 'asc' },
+export function categoryPickerWhere(userId: number, groupId?: number): Prisma.CategoryWhereInput {
+  const visible: Prisma.CategoryWhereInput[] = [{ userId: null }, { userId }];
+  if (groupId !== undefined) {
+    visible.push({ expenses: { some: { groupId } } });
+  }
+  return { isActive: true, OR: visible };
+}
+
+/** The caller must belong to an active group before its category set is exposed. */
+async function assertCallerInGroup(userId: number, groupId: number): Promise<void> {
+  const group = await prisma.group.findUnique({
+    where: { id: groupId },
+    include: { members: { select: { id: true } } },
   });
+  assertGroupActive(group, groupId);
+  assertGroupMember(group, userId, groupId);
+}
+
+/** Best row per normalized name, by precedence; input order breaks ties. */
+function dedupeByName(rows: CategoryRow[], userId: number): CategoryRow[] {
+  const best = new Map<string, CategoryRow>();
+  for (const row of rows) {
+    const key = normalizeName(row.label);
+    const current = best.get(key);
+    if (!current || precedence(row, userId) < precedence(current, userId)) {
+      best.set(key, row);
+    }
+  }
+  const kept = new Set(best.values());
+  return rows.filter((row) => kept.has(row));
+}
+
+/**
+ * List the categories the caller may pick: built-ins, own, and (with groupId)
+ * those used in that group; each normalized name once.
+ */
+export async function listCategories(userId: number, groupId?: number): Promise<CategoryDto[]> {
+  if (groupId !== undefined) {
+    await assertCallerInGroup(userId, groupId);
+  }
+
+  const rows: CategoryRow[] = await prisma.category.findMany({
+    where: categoryPickerWhere(userId, groupId),
+    select: CATEGORY_ROW_SELECT,
+    orderBy: [{ label: 'asc' }, { id: 'asc' }],
+  });
+
+  return dedupeByName(rows, userId).map((row) => toCategoryDto(row, userId));
 }
 
 /**
@@ -47,34 +132,99 @@ async function generateUniqueCode(label: string): Promise<string> {
   return candidate;
 }
 
-/**
- * Create a custom category owned by the given user.
- */
-export async function createCategory(userId: number, label: string) {
-  const code = await generateUniqueCode(label);
+function isCodeCollision(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+}
 
-  return prisma.category.create({
-    data: {
-      code,
-      label,
-      userId,
-      isActive: true,
-    },
-  });
+/** Insert a new own category; a concurrent create taking the same code retries with a fresh one. */
+async function insertCategory(userId: number, label: string): Promise<CategoryRow> {
+  for (let attempt = 1; ; attempt += 1) {
+    const code = await generateUniqueCode(label);
+    try {
+      return await prisma.category.create({
+        data: { code, label, userId, isActive: true },
+        select: CATEGORY_ROW_SELECT,
+      });
+    } catch (error) {
+      if (!isCodeCollision(error) || attempt >= CODE_COLLISION_RETRIES) {
+        throw error;
+      }
+    }
+  }
 }
 
 /**
- * Fail closed unless the category is global (userId null) or owned by the
- * user. Another user's private category reads as non-existent (404).
+ * Create a custom category, or return the existing one with the same normalized
+ * name (built-in, own, or used in the caller's group). An own disabled match is
+ * reactivated (R3).
  */
-/** Prisma where-fragment matching categories usable by the user (global or own). Same predicate as assertCategoryUsable. */
+export async function createCategory(userId: number, label: string, groupId?: number): Promise<CategoryDto> {
+  if (groupId !== undefined) {
+    await assertCallerInGroup(userId, groupId);
+  }
+
+  const key = normalizeName(label);
+  const matches = (row: CategoryRow): boolean => normalizeName(row.label) === key;
+
+  const row = await findOrReactivate<CategoryRow>({
+    findActiveVisible: async () => {
+      const candidates: CategoryRow[] = await prisma.category.findMany({
+        where: categoryPickerWhere(userId, groupId),
+        select: CATEGORY_ROW_SELECT,
+        orderBy: { id: 'asc' },
+      });
+      const found = candidates.filter(matches).sort((a, b) => precedence(a, userId) - precedence(b, userId));
+      return found[0] ?? null;
+    },
+    findOwnDisabled: async () => {
+      const candidates: CategoryRow[] = await prisma.category.findMany({
+        where: { userId, isActive: false },
+        select: CATEGORY_ROW_SELECT,
+        orderBy: { id: 'asc' },
+      });
+      return candidates.find(matches) ?? null;
+    },
+    reactivate: (id) =>
+      prisma.category.update({ where: { id }, data: { isActive: true }, select: CATEGORY_ROW_SELECT }),
+    create: () => insertCategory(userId, label),
+  });
+
+  return toCategoryDto(row, userId);
+}
+
+/** Prisma where-fragment matching categories usable by the user (global or own). */
 export function usableCategoryWhere(userId: number): { OR: { userId: number | null }[] } {
   return { OR: [{ userId: null }, { userId }] };
 }
 
-export function assertCategoryUsable(category: { id: number; userId: number | null }, userId: number): void {
-  if (category.userId !== null && category.userId !== userId) {
-    throw new AppError('CATEGORY.NOT_FOUND', 404, 'CATEGORY_NOT_FOUND', { categoryId: category.id });
+function categoryNotFound(categoryId: number): AppError {
+  return new AppError('CATEGORY.NOT_FOUND', 404, 'CATEGORY_NOT_FOUND', { categoryId });
+}
+
+/**
+ * Fail closed unless the category is active and in the caller's picker set for
+ * the group (KTD5): built-in, own, or used by an expense in that group. Missing,
+ * disabled and foreign-unused all give the same 404.
+ */
+export async function assertCategoryPickable(userId: number, groupId: number, categoryId: number): Promise<void> {
+  const category = await prisma.category.findUnique({
+    where: { id: categoryId },
+    select: { id: true, userId: true, isActive: true },
+  });
+
+  if (!category || !category.isActive) {
+    throw categoryNotFound(categoryId);
+  }
+  if (category.userId === null || category.userId === userId) {
+    return;
+  }
+
+  const usedInGroup = await prisma.expense.findFirst({
+    where: { groupId, categoryId },
+    select: { id: true },
+  });
+  if (!usedInGroup) {
+    throw categoryNotFound(categoryId);
   }
 }
 
@@ -102,4 +252,10 @@ export async function disableCategory(userId: number, categoryId: number) {
     where: { id: categoryId },
     data: { isActive: false },
   });
+}
+
+export function assertCategoryUsable(category: { id: number; userId: number | null }, userId: number): void {
+  if (category.userId !== null && category.userId !== userId) {
+    throw new AppError('CATEGORY.NOT_FOUND', 404, 'CATEGORY_NOT_FOUND', { categoryId: category.id });
+  }
 }
