@@ -14,7 +14,8 @@ import { logger } from '../utils/logger';
 import { getErrorMessage } from '../utils/errorHandler';
 import { useAuth } from '../context/AuthContext';
 import { updateExpense, createExpense, deleteExpense, suggestExpenses, type SuggestedExpenseMatch } from '../services/expenseService';
-import { createCategory } from '../services/categoryService';
+import { createCategory, getCategories, type Category } from '../services/categoryService';
+import { buildCategoryOptions } from './EditExpenseScreen/utils/categoryOptions';
 import { createLabel } from '../services/labelService';
 import { createTheme } from '../services/themeService';
 import { useExpenseData, useExpenseForm, useSplitCalculator, DatePickerModal, SplitMembersInput } from './EditExpenseScreen/index';
@@ -95,7 +96,16 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
   const [extraCategories, setExtraCategories] = useState<typeof fetchedCategories>([]);
   const [extraLabels, setExtraLabels] = useState<typeof fetchedLabels>([]);
   const [extraThemes, setExtraThemes] = useState<typeof fetchedThemes>([]);
-  const categories = [...fetchedCategories, ...extraCategories];
+  // The picker re-reads the group's category set each time it opens, so a
+  // category another member just started using appears without leaving the screen.
+  const [refreshedCategories, setRefreshedCategories] = useState<Category[] | null>(null);
+  const { displayCategories, pickerCategories } = buildCategoryOptions(
+    refreshedCategories ?? fetchedCategories,
+    extraCategories,
+    expense?.category
+  );
+  // Used for the default-to-Other lookup (built-ins are always in the picker set)
+  const categories = pickerCategories;
   const labels = [...fetchedLabels, ...extraLabels];
   const themes = [...fetchedThemes, ...extraThemes];
 
@@ -273,6 +283,24 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
     }
   }, [isCreateMode, categories, formState.category, updateField]);
 
+  // Refresh the group's category set whenever the picker opens (best effort:
+  // on failure the list loaded with the screen stays).
+  useEffect(() => {
+    if (!showCategoryPicker) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const latest = await getCategories(groupId);
+        if (!cancelled && Array.isArray(latest)) setRefreshedCategories(latest);
+      } catch (refreshError) {
+        logger.warn('Failed to refresh categories', { error: getErrorMessage(refreshError) });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showCategoryPicker, groupId]);
+
   // In CREATE mode, default "Paid By" to the logged-in user, since they're
   // usually the one paying when they're the one adding the expense. Users
   // can still change it via the payer picker.
@@ -434,7 +462,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
               <FieldHelp topic="Category" testIDPrefix="edit-expense-category" />
             </View>
             <TouchableOpacity style={[styles.interactiveInput, { justifyContent: 'center', paddingVertical: 12 }]} onPress={() => setShowCategoryPicker(true)} disabled={submitting} testID="edit-expense-category-picker-button">
-              <Text style={{ color: formState.category ? '#333' : '#666', fontSize: 14, fontWeight: '500' }}>{categories.find(c => c.id === formState.category)?.label || 'Select category...'}</Text>
+              <Text style={{ color: formState.category ? '#333' : '#666', fontSize: 14, fontWeight: '500' }}>{displayCategories.find(c => c.id === formState.category)?.label || 'Select category...'}</Text>
             </TouchableOpacity>
             {formState.errors.category && <Text style={styles.errorText}>{formState.errors.category}</Text>}
           </View>
@@ -485,7 +513,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
         <TypeAheadDropdown
           visible={showCategoryPicker}
           title="Select Category"
-          items={categories.map((cat): TypeAheadItem => ({ id: cat.id, name: cat.label }))}
+          items={pickerCategories.map((cat): TypeAheadItem => ({ id: cat.id, name: cat.label }))}
           onSelect={(item) => {
             cancelPendingSuggestion();
             categoryTouchedRef.current = true;
@@ -494,7 +522,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
           onCreateNew={async (name) => {
             cancelPendingSuggestion();
             categoryTouchedRef.current = true;
-            const created = await createCategory(name);
+            const created = await createCategory(name, groupId);
             setExtraCategories(prev => [...prev, created]);
             return { id: created.id, name: created.label };
           }}

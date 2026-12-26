@@ -60,7 +60,7 @@ export function useExpenseData(expenseId: number | null | undefined, groupId: nu
         // ✅ Fetch all data sources IN PARALLEL
         const [fetchedExpense, fetchedCategories, fetchedLabels, fetchedThemes, group] = await Promise.all([
           expensePromise,
-          getCategories(),
+          getCategories(groupId),
           getLabels(),
           // Theme is an optional tag -- a failed theme load must not block the whole form.
           getThemes().catch((themeError: unknown): Theme[] => {
