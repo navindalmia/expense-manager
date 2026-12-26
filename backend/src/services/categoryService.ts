@@ -136,9 +136,40 @@ function isCodeCollision(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 }
 
-/** Insert a new own category; a concurrent create taking the same code retries with a fresh one. */
-async function insertCategory(userId: number, label: string): Promise<CategoryRow> {
-  for (let attempt = 1; ; attempt += 1) {
+/** Active visible row with this normalized name (own beats built-in beats another member's). */
+async function findActiveVisibleByName(userId: number, groupId: number | undefined, key: string): Promise<CategoryRow | null> {
+  const candidates: CategoryRow[] = await prisma.category.findMany({
+    where: categoryPickerWhere(userId, groupId),
+    select: CATEGORY_ROW_SELECT,
+    orderBy: { id: 'asc' },
+  });
+  const found = candidates
+    .filter((row) => normalizeName(row.label) === key)
+    .sort((a, b) => precedence(a, userId) - precedence(b, userId));
+  return found[0] ?? null;
+}
+
+/** The caller's own disabled row with this normalized name. */
+async function findOwnDisabledByName(userId: number, key: string): Promise<CategoryRow | null> {
+  const candidates: CategoryRow[] = await prisma.category.findMany({
+    where: { userId, isActive: false },
+    select: CATEGORY_ROW_SELECT,
+    orderBy: { id: 'asc' },
+  });
+  return candidates.find((row) => normalizeName(row.label) === key) ?? null;
+}
+
+/**
+ * Insert a new own category. When a concurrent create takes the code (P2002) the name
+ * lookup is re-run first: if the winner has the same normalized name its row is
+ * returned, otherwise the insert retries with a fresh code. Exhausted retries are a 409.
+ */
+async function insertCategory(
+  userId: number,
+  label: string,
+  resolveExisting: () => Promise<CategoryRow | null>
+): Promise<CategoryRow> {
+  for (let attempt = 1; attempt <= CODE_COLLISION_RETRIES; attempt += 1) {
     const code = await generateUniqueCode(label);
     try {
       return await prisma.category.create({
@@ -146,11 +177,16 @@ async function insertCategory(userId: number, label: string): Promise<CategoryRo
         select: CATEGORY_ROW_SELECT,
       });
     } catch (error) {
-      if (!isCodeCollision(error) || attempt >= CODE_COLLISION_RETRIES) {
+      if (!isCodeCollision(error)) {
         throw error;
+      }
+      const winner = await resolveExisting();
+      if (winner) {
+        return winner;
       }
     }
   }
+  throw new AppError('CATEGORY.CREATE_CONFLICT', 409, 'CATEGORY_CREATE_CONFLICT');
 }
 
 /**
@@ -167,29 +203,14 @@ export async function createCategory(userId: number, label: string, groupId?: nu
   if (key === '') {
     throw new AppError('CATEGORY.LABEL_REQUIRED', 400, 'CATEGORY_LABEL_REQUIRED');
   }
-  const matches = (row: CategoryRow): boolean => normalizeName(row.label) === key;
 
+  const findActiveVisible = (): Promise<CategoryRow | null> => findActiveVisibleByName(userId, groupId, key);
   const row = await findOrReactivate<CategoryRow>({
-    findActiveVisible: async () => {
-      const candidates: CategoryRow[] = await prisma.category.findMany({
-        where: categoryPickerWhere(userId, groupId),
-        select: CATEGORY_ROW_SELECT,
-        orderBy: { id: 'asc' },
-      });
-      const found = candidates.filter(matches).sort((a, b) => precedence(a, userId) - precedence(b, userId));
-      return found[0] ?? null;
-    },
-    findOwnDisabled: async () => {
-      const candidates: CategoryRow[] = await prisma.category.findMany({
-        where: { userId, isActive: false },
-        select: CATEGORY_ROW_SELECT,
-        orderBy: { id: 'asc' },
-      });
-      return candidates.find(matches) ?? null;
-    },
+    findActiveVisible,
+    findOwnDisabled: () => findOwnDisabledByName(userId, key),
     reactivate: (id) =>
       prisma.category.update({ where: { id }, data: { isActive: true }, select: CATEGORY_ROW_SELECT }),
-    create: () => insertCategory(userId, label),
+    create: () => insertCategory(userId, label, findActiveVisible),
   });
 
   return toCategoryDto(row, userId);

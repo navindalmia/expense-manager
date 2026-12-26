@@ -33,7 +33,8 @@
     "NOT_FOUND": "Category not found.",
     "LABEL_REQUIRED": "Category label is required.",
     "ALREADY_DISABLED": "Category is already disabled.",
-    "NOT_OWNER": "You can only disable a category you created."
+    "NOT_OWNER": "You can only disable a category you created.",
+    "CREATE_CONFLICT": "Could not create the category because of a conflicting request. Please try again."
   },
   "THEME": {
     "NOT_FOUND": "Theme not found.",
