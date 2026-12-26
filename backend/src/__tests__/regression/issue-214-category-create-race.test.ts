@@ -20,10 +20,11 @@ describe('issue #214: concurrent same-name category create', () => {
   });
 
   it('should return the concurrent winner instead of inserting a second same-name row', async () => {
-    const winner = { id: 50, code: 'CUSTOM_PADEL', label: 'padel', userId: 2, isActive: true };
+    const winner = { id: 50, code: 'CUSTOM_PADEL', label: 'padel', userId: USER_ID, isActive: true };
     (prisma.category.findMany as jest.Mock)
       .mockResolvedValueOnce([]) // active visible: none yet
       .mockResolvedValueOnce([]) // own disabled: none
+      .mockResolvedValueOnce([]) // pre-insert re-lookup: still none
       .mockResolvedValueOnce([winner]); // re-resolve after P2002
     (prisma.category.create as jest.Mock).mockRejectedValueOnce(conflict());
 
@@ -42,6 +43,6 @@ describe('issue #214: concurrent same-name category create', () => {
       statusCode: 409,
       message: 'CATEGORY.CREATE_CONFLICT',
     });
-    expect(prisma.category.create).toHaveBeenCalledTimes(3);
+    expect(prisma.category.create).toHaveBeenCalledTimes(categoryService.CODE_COLLISION_RETRIES);
   });
 });

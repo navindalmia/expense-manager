@@ -20,7 +20,7 @@ export const CATEGORY_PUBLIC_SELECT = { id: true, code: true, label: true, isAct
 
 const CATEGORY_ROW_SELECT = { ...CATEGORY_PUBLIC_SELECT, userId: true } as const;
 
-const CODE_COLLISION_RETRIES = 3;
+export const CODE_COLLISION_RETRIES = 3;
 
 interface CategoryRow {
   id: number;
@@ -177,6 +177,12 @@ async function insertCategory(
 ): Promise<{ row: CategoryRow; created: boolean }> {
   for (let attempt = 1; attempt <= CODE_COLLISION_RETRIES; attempt += 1) {
     const code = await generateUniqueCode(label);
+    // A same-name winner may have committed since the first lookup, before our code check:
+    // without a P2002 the insert would succeed with a suffixed code and duplicate the name.
+    const existing = await resolveExisting();
+    if (existing) {
+      return { row: existing, created: false };
+    }
     try {
       const row = await prisma.category.create({
         data: { code, label, userId, isActive: true },
