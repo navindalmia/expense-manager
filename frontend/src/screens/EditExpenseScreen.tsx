@@ -15,6 +15,7 @@ import { getErrorMessage } from '../utils/errorHandler';
 import { useAuth } from '../context/AuthContext';
 import { updateExpense, createExpense, deleteExpense, suggestExpenses, type SuggestedExpenseMatch } from '../services/expenseService';
 import { createCategory, getCategories, type Category } from '../services/categoryService';
+import { getCategoryLoadStrings } from '../i18n/categoryLoadStrings';
 import { buildCategoryOptions } from './EditExpenseScreen/utils/categoryOptions';
 import { createLabel } from '../services/labelService';
 import { createTheme } from '../services/themeService';
@@ -75,9 +76,10 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
   
   // Determine if CREATE or EDIT mode
   const isCreateMode = !expenseId;
+  const categoryLoadStrings = getCategoryLoadStrings();
   const screenTitle = isCreateMode ? 'Create Expense' : 'Edit Expense';
 
-  const { expense, categories: fetchedCategories, labels: fetchedLabels, themes: fetchedThemes, groupMembers, loading: dataLoading, error: dataError } = useExpenseData(expenseId, groupId);
+  const { expense, categories: fetchedCategories, labels: fetchedLabels, themes: fetchedThemes, groupMembers, loading: dataLoading, error: dataError, categoriesError, retryCategories } = useExpenseData(expenseId, groupId);
   const { formState, updateField, setError, clearErrors, prefillFromExpense } = useExpenseForm(expense);
   const { splitState, addMember, removeMember, updateAmount, updatePercentage, setSplitType, getValidationError, getSplitPayload } = useSplitCalculator(formState.amount, formState.paidById, groupMembers, expense);
 
@@ -472,6 +474,14 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
             <TouchableOpacity style={[styles.interactiveInput, { justifyContent: 'center', paddingVertical: 12 }]} onPress={() => setShowCategoryPicker(true)} disabled={submitting} testID="edit-expense-category-picker-button">
               <Text style={{ color: formState.category ? '#333' : '#666', fontSize: 14, fontWeight: '500' }}>{displayCategories.find(c => c.id === formState.category)?.label || 'Select category...'}</Text>
             </TouchableOpacity>
+            {categoriesError && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }} testID="edit-expense-category-error">
+                <Text style={[styles.errorText, { marginTop: 0, marginBottom: 0 }]}>{categoryLoadStrings.loadFailed}</Text>
+                <TouchableOpacity onPress={retryCategories} disabled={submitting} testID="edit-expense-category-retry-button">
+                  <Text style={[styles.errorText, { marginTop: 0, marginBottom: 0, marginLeft: 8, fontWeight: '600', textDecorationLine: 'underline' }]}>{categoryLoadStrings.retry}</Text>
+                </TouchableOpacity>
+              </View>
+            )}
             {formState.errors.category && <Text style={styles.errorText}>{formState.errors.category}</Text>}
           </View>
           <View style={styles.flex1}>
