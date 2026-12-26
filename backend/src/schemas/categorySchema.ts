@@ -11,9 +11,9 @@ const groupIdSchema = z.coerce.number().int().positive();
 export const createCategorySchema = z.object({
   label: z
     .string()
+    .trim()
     .min(1, 'Category label is required')
-    .max(50, 'Category label must be less than 50 characters')
-    .trim(),
+    .max(50, 'Category label must be less than 50 characters'),
   groupId: groupIdSchema.optional(),
 });
 

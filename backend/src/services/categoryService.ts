@@ -164,6 +164,9 @@ export async function createCategory(userId: number, label: string, groupId?: nu
   }
 
   const key = normalizeName(label);
+  if (key === '') {
+    throw new AppError('CATEGORY.LABEL_REQUIRED', 400, 'CATEGORY_LABEL_REQUIRED');
+  }
   const matches = (row: CategoryRow): boolean => normalizeName(row.label) === key;
 
   const row = await findOrReactivate<CategoryRow>({
