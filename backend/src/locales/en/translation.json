@@ -3,7 +3,13 @@
     "INTERNAL_SERVER_ERROR": "Internal Server Error."
   },
    "RATE_LIMIT": {
-    "EXCEEDED": "Too many requests. Please try again later."
+    "EXCEEDED": "Too many requests. Please try again later.",
+    "EXCEEDED_one": "Too many attempts from your network. Please try again in {{count}} minute.",
+    "EXCEEDED_other": "Too many attempts from your network. Please try again in {{count}} minutes."
+  },
+  "AUTH": {
+    "ACCOUNT_LOCKED_one": "Too many failed login attempts. Your account is locked. Please try again in {{count}} minute.",
+    "ACCOUNT_LOCKED_other": "Too many failed login attempts. Your account is locked. Please try again in {{count}} minutes."
   },
   "VALIDATION": {
     "ERROR": "Validation failed. Please check your input."

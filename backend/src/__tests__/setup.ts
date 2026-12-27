@@ -28,12 +28,14 @@ jest.mock('../lib/prisma', () => ({
       updateMany: jest.fn(),
       groupBy: jest.fn(),
     },
+    $queryRaw: jest.fn(),
     user: {
       create: jest.fn(),
       findMany: jest.fn(),
       findUnique: jest.fn(),
       delete: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
     },
     group: {
       create: jest.fn(),

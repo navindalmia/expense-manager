@@ -3,6 +3,7 @@
  * the store and restores the env it touched.
  */
 
+import { EventEmitter } from 'events';
 import { Request, Response, NextFunction } from 'express';
 import {
   createRateLimitMiddleware,
@@ -110,7 +111,7 @@ describe('store expiry', () => {
 
 describe('getRateLimitConfig', () => {
   it('should use documented defaults', () => {
-    expect(getRateLimitConfig('LOGIN')).toEqual({ maxRequests: 10, windowMs: 15 * 60 * 1000 });
+    expect(getRateLimitConfig('LOGIN')).toEqual({ maxRequests: 30, windowMs: 15 * 60 * 1000 });
     expect(getRateLimitConfig('SIGNUP')).toEqual({ maxRequests: 5, windowMs: 3_600_000 });
   });
   it('should honour env overrides and ignore invalid values', () => {
@@ -149,5 +150,114 @@ describe('resend-verification abuse bounds', () => {
     const m = createRateLimitMiddleware({ maxRequests: 1, windowMs: 3_600_000 }, (r) => String(r.ip));
     for (let i = 0; i < 10_050; i++) run(m, { ip: `k-${i}` });
     expect(rateLimitStoreSize()).toBeLessThanOrEqual(10_000);
+  });
+});
+
+describe('count: failures mode', () => {
+  /** Runs a request and, if allowed, finishes it with the given status. */
+  function attempt(m: ReturnType<typeof createRateLimitMiddleware>, status: number, ip = 'a'): AppError | undefined {
+    const res = Object.assign(new EventEmitter(), { statusCode: status, setHeader: jest.fn() });
+    const next = jest.fn();
+    m({ ip } as Request, res as unknown as Response, next as unknown as NextFunction);
+    const err = next.mock.calls[0][0] as AppError | undefined;
+    if (!err) res.emit('finish');
+    return err;
+  }
+  const failuresMw = () =>
+    createRateLimitMiddleware({ maxRequests: 2, windowMs: 60_000 }, (r) => String(r.ip), { count: 'failures' });
+
+  it.each([200, 201, 400, 403, 429, 500])('should not spend budget on a %d response', (status) => {
+    const m = failuresMw();
+    for (let i = 0; i < 10; i++) expect(attempt(m, status)).toBeUndefined();
+    expect(rateLimitStoreSize()).toBe(0);
+  });
+
+  it('should block exactly after maxRequests failures (boundary)', () => {
+    const m = failuresMw();
+    expect(attempt(m, 401)).toBeUndefined();
+    expect(attempt(m, 401)).toBeUndefined();
+    expect(attempt(m, 401)).toBeInstanceOf(AppError);
+  });
+
+  it('should keep a blocked IP blocked even when the next attempt would have succeeded', () => {
+    const m = failuresMw();
+    attempt(m, 401);
+    attempt(m, 401);
+    expect(attempt(m, 200)).toBeInstanceOf(AppError);
+  });
+
+  it('should not clear earlier failures when a success happens in between', () => {
+    const m = failuresMw();
+    attempt(m, 401);
+    attempt(m, 200);
+    attempt(m, 401);
+    expect(attempt(m, 200)).toBeInstanceOf(AppError);
+  });
+
+  it('should reset the failure budget when the window expires', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    const m = failuresMw();
+    attempt(m, 401);
+    attempt(m, 401);
+    jest.setSystemTime(new Date('2026-01-01T00:01:01Z'));
+    expect(attempt(m, 401)).toBeUndefined();
+  });
+
+  it('should isolate shared-network failures per IP', () => {
+    const m = failuresMw();
+    attempt(m, 401, 'a');
+    attempt(m, 401, 'a');
+    expect(attempt(m, 401, 'b')).toBeUndefined();
+  });
+
+  it('should admit at most maxRequests concurrent requests before any response (burst bound)', () => {
+    const m = failuresMw();
+    const inflight = Array.from({ length: 50 }, () => {
+      const res = Object.assign(new EventEmitter(), { statusCode: 401, setHeader: jest.fn() });
+      const next = jest.fn();
+      m({ ip: 'a' } as Request, res as unknown as Response, next as unknown as NextFunction);
+      return { res, next };
+    });
+    const admitted = inflight.filter(({ next }) => next.mock.calls[0][0] === undefined).length;
+    expect(admitted).toBe(2);
+    inflight.forEach(({ res }) => res.emit('finish'));
+  });
+
+  it('should free the in-flight slot when a request ends without a 401', () => {
+    const m = failuresMw();
+    for (let i = 0; i < 20; i++) expect(attempt(m, 200)).toBeUndefined();
+  });
+
+  it('should count a request whose connection closes before the response finishes', () => {
+    const m = failuresMw();
+    for (let i = 0; i < 2; i++) {
+      const res = Object.assign(new EventEmitter(), { statusCode: 200, setHeader: jest.fn() });
+      m({ ip: 'a' } as Request, res as unknown as Response, jest.fn() as unknown as NextFunction);
+      res.emit('close');
+    }
+    expect(attempt(m, 200)).toBeInstanceOf(AppError);
+  });
+
+  it('should not double count when close follows finish', () => {
+    const m = failuresMw();
+    const res = Object.assign(new EventEmitter(), { statusCode: 401, setHeader: jest.fn() });
+    m({ ip: 'a' } as Request, res as unknown as Response, jest.fn() as unknown as NextFunction);
+    res.emit('finish');
+    res.emit('close');
+    expect(attempt(m, 200)).toBeUndefined();
+  });
+
+  it('should honour the store cap when many IPs fail', () => {
+    const m = createRateLimitMiddleware({ maxRequests: 1, windowMs: 3_600_000 }, (r) => String(r.ip), { count: 'failures' });
+    for (let i = 0; i < 10_050; i++) attempt(m, 401, `u-${i}`);
+    expect(rateLimitStoreSize()).toBeLessThanOrEqual(10_000);
+  });
+
+  it('should report retry seconds and whole minutes (rounded up) on the 429', () => {
+    const m = createRateLimitMiddleware({ maxRequests: 1, windowMs: 90_000 }, () => 'k', { count: 'failures' });
+    attempt(m, 401);
+    const err = attempt(m, 401);
+    expect(err?.details).toEqual({ retryAfter: 90, retryAfterMinutes: 2 });
   });
 });

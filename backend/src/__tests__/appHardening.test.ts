@@ -144,7 +144,6 @@ describe('auth rate limiting', () => {
     fetch(`${base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 
   it.each([
-    ['/api/auth/login', 'LOGIN'],
     ['/api/auth/signup', 'SIGNUP'],
     ['/api/auth/verify-email', 'VERIFY_EMAIL'],
   ])('%s should return 429 with the i18n error after the limit', async (path, name) => {
@@ -160,6 +159,105 @@ describe('auth rate limiting', () => {
       const json = (await res.json()) as { code: string; error: string };
       expect(json.code).toBe('RATE_LIMIT_EXCEEDED');
       expect(json.error).not.toBe('RATE_LIMIT.EXCEEDED'); // translated, not the raw key
+    });
+  });
+
+  describe('login (counts failed logins only)', () => {
+    const login = (base: string, headers: Record<string, string> = {}): Promise<Response> =>
+      fetch(`${base}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify({ email: 'nobody@example.com', password: 'Password1!' }),
+      });
+
+    const loadLoginApp = (env: Record<string, string | undefined> = {}): Express => {
+      const app = loadApp({ NODE_ENV: 'development', RATE_LIMIT_DISABLED: undefined, RATE_LIMIT_LOGIN_MAX: '2', ...env });
+      (prismaMock() as unknown as { user: { findUnique: jest.Mock } }).user.findUnique.mockResolvedValue(null);
+      jest.requireActual('../middlewares/rateLimitMiddleware').resetRateLimitStore();
+      return app;
+    };
+
+    it('should return a translated 429 with Retry-After and minutes after too many failed logins', async () => {
+      await withServer(loadLoginApp(), async (base) => {
+        expect((await login(base)).status).toBe(401);
+        expect((await login(base)).status).toBe(401);
+        const res = await login(base);
+        expect(res.status).toBe(429);
+        expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
+        const json = (await res.json()) as { code: string; error: string; details: { retryAfterMinutes: number } };
+        expect(json.code).toBe('RATE_LIMIT_EXCEEDED');
+        expect(json.details.retryAfterMinutes).toBe(15);
+        expect(json.error).toContain('15 minutes');
+      });
+    });
+
+    it('should translate the minutes message to French', async () => {
+      await withServer(loadLoginApp(), async (base) => {
+        await login(base);
+        await login(base);
+        const res = await login(base, { 'Accept-Language': 'fr' });
+        const { error } = (await res.json()) as { error: string };
+        expect(error).toContain('réessayer');
+        expect(error).toContain('15 minutes');
+      });
+    });
+
+    it('should not let a forged X-Forwarded-For or CF-Connecting-IP rotate the bucket when no proxy is trusted', async () => {
+      await withServer(loadLoginApp({ TRUST_PROXY: '0' }), async (base) => {
+        await login(base, { 'X-Forwarded-For': '198.51.100.1', 'CF-Connecting-IP': '198.51.100.1' });
+        await login(base, { 'X-Forwarded-For': '198.51.100.2', 'CF-Connecting-IP': '198.51.100.2' });
+        const res = await login(base, { 'X-Forwarded-For': '198.51.100.3', 'CF-Connecting-IP': '198.51.100.3' });
+        expect(res.status).toBe(429);
+      });
+    });
+  });
+
+  describe('trusted proxy hops', () => {
+    const loginVia = async (base: string, xff: string, extra: Record<string, string> = {}): Promise<number> =>
+      (await fetch(`${base}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': xff, ...extra },
+        body: JSON.stringify({ email: 'nobody@example.com', password: 'Password1!' }),
+      })).status;
+
+    const loadHopsApp = (env: Record<string, string | undefined>): Express => {
+      const app = loadApp({ NODE_ENV: 'development', RATE_LIMIT_DISABLED: undefined, RATE_LIMIT_LOGIN_MAX: '2', ...env });
+      (prismaMock() as unknown as { user: { findUnique: jest.Mock } }).user.findUnique.mockResolvedValue(null);
+      jest.requireActual('../middlewares/rateLimitMiddleware').resetRateLimitStore();
+      return app;
+    };
+
+    it('should ignore client-prepended X-Forwarded-For entries when one proxy hop is trusted', async () => {
+      await withServer(loadHopsApp({ TRUST_PROXY: '1' }), async (base) => {
+        expect(await loginVia(base, '1.1.1.1, 198.51.100.50')).toBe(401);
+        expect(await loginVia(base, '2.2.2.2, 198.51.100.50')).toBe(401);
+        expect(await loginVia(base, '3.3.3.3, 198.51.100.50')).toBe(429);
+      });
+    });
+
+    it('should give different real clients behind the proxy separate buckets', async () => {
+      await withServer(loadHopsApp({ TRUST_PROXY: '1' }), async (base) => {
+        await loginVia(base, '198.51.100.50');
+        await loginVia(base, '198.51.100.50');
+        expect(await loginVia(base, '198.51.100.51')).toBe(401);
+      });
+    });
+
+    it('should ignore a forged CF-Connecting-IP unless CLIENT_IP_SOURCE opts in', async () => {
+      await withServer(loadHopsApp({ TRUST_PROXY: '1', CLIENT_IP_SOURCE: undefined }), async (base) => {
+        await loginVia(base, '198.51.100.50', { 'CF-Connecting-IP': '9.9.9.1' });
+        await loginVia(base, '198.51.100.50', { 'CF-Connecting-IP': '9.9.9.2' });
+        expect(await loginVia(base, '198.51.100.50', { 'CF-Connecting-IP': '9.9.9.3' })).toBe(429);
+      });
+    });
+
+    it('should key on CF-Connecting-IP when explicitly enabled', async () => {
+      await withServer(loadHopsApp({ TRUST_PROXY: '1', CLIENT_IP_SOURCE: 'cf-connecting-ip' }), async (base) => {
+        await loginVia(base, '198.51.100.50', { 'CF-Connecting-IP': '9.9.9.1' });
+        await loginVia(base, '198.51.100.50', { 'CF-Connecting-IP': '9.9.9.1' });
+        expect(await loginVia(base, '198.51.100.50', { 'CF-Connecting-IP': '9.9.9.1' })).toBe(429);
+        expect(await loginVia(base, '198.51.100.50', { 'CF-Connecting-IP': '9.9.9.2' })).toBe(401);
+      });
     });
   });
 

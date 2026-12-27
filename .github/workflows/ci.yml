@@ -187,6 +187,12 @@ jobs:
           npx prisma generate
           npm run migrate:deploy
           npm run seed
+      # Real-Postgres check of the atomic lockout statement (opt-in test; the fake used by unit tests cannot prove the SQL).
+      - name: Lockout SQL integration test (real Postgres)
+        working-directory: backend
+        run: npx jest src/__tests__/integration
+        env:
+          LOCKOUT_IT_DATABASE_URL: postgresql://ci:ci@localhost:5432/expense_manager_e2e?schema=public
       - name: Start backend on :4000
         working-directory: backend
         run: |
