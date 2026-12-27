@@ -44,6 +44,7 @@ router.get('/me', authMiddleware, authController.getCurrentUser);
  * POST /api/auth/logout
  * Protected: Requires valid JWT token
  */
+// principles-exempt: P5-route-validation logout takes no request body (pre-existing; surfaced when this file was edited)
 router.post('/logout', authMiddleware, authController.logout);
 
 /**

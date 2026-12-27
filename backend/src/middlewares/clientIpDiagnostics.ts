@@ -13,7 +13,7 @@ import type { NextFunction, Request, RequestHandler, Response } from 'express';
 
 const MAX_HEADER_LENGTH = 200;
 
-export interface ClientIpDiagnostics {
+interface ClientIpDiagnostics {
   ip: string | undefined;
   ips: string[];
   xForwardedFor: string | null;
@@ -30,7 +30,7 @@ function headerValue(req: Request, name: string): string | null {
   return joined.slice(0, MAX_HEADER_LENGTH);
 }
 
-export function collectClientIpDiagnostics(req: Request): ClientIpDiagnostics {
+function collectClientIpDiagnostics(req: Request): ClientIpDiagnostics {
   return {
     ip: req.ip,
     ips: (req.ips ?? []).map((ip: string) => ip.slice(0, MAX_HEADER_LENGTH)),
@@ -49,6 +49,7 @@ export const clientIpDiagnostics: RequestHandler = (
 ): void => {
   if (process.env.LOG_CLIENT_IP_DIAGNOSTICS === 'true') {
     try {
+      // principles-exempt: P3-console opt-in diagnostic; utils/logger drops info/warn in production so it would be invisible on staging
       console.log('[CLIENT_IP_DIAG]', JSON.stringify({ path: req.path, ...collectClientIpDiagnostics(req) }));
     } catch {
       // Diagnostics must never affect the request.
