@@ -96,3 +96,94 @@ test('should refuse the current sibling worktree, dirty, and head-mismatch sibli
   assert.equal(shouldRemove({ ...sib, localHeadSha: 'zzz' }), false);
   assert.equal(shouldRemove({ ...sib, status: '!! backend/.env' }), false);
 });
+
+// ---- review-driven additions (PR #219) ----
+const { isRegenerablePath, isPlainDirectory } = require('../session-start-worktree-cleanup.js');
+
+test('should not treat dist/build/coverage nested under arbitrary dirs as regenerable', () => {
+  assert.equal(hasIrreplaceableIgnored('!! notes/build/x'), true);
+  assert.equal(hasIrreplaceableIgnored('!! src/dist/secrets.env'), true);
+  assert.equal(hasIrreplaceableIgnored('!! docs/build/notes.md'), true);
+});
+
+test('should treat top-level and workspace-level build output as regenerable', () => {
+  assert.equal(isRegenerablePath('dist/'), true);
+  assert.equal(isRegenerablePath('frontend/dist/app.js'), true);
+  assert.equal(isRegenerablePath('backend/coverage/'), true);
+  assert.equal(isRegenerablePath('frontend/node_modules/'), true);
+});
+
+test('should refuse a symlinked or missing worktree path', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wtc-'));
+  fs.mkdirSync(path.join(dir, 'real'));
+  fs.symlinkSync(path.join(dir, 'real'), path.join(dir, 'link'));
+  assert.equal(isPlainDirectory(path.join(dir, 'real')), true);
+  assert.equal(isPlainDirectory(path.join(dir, 'link')), false);
+  assert.equal(isPlainDirectory(path.join(dir, 'nope')), false);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// End-to-end: run the real script against a throwaway repo with a stub `gh`.
+function setupRepo(t, { ghHeadSha }) {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const { execFileSync } = require('node:child_process');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wtc-e2e-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const main = path.join(root, 'main');
+  const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim();
+  fs.mkdirSync(main);
+  git(main, 'init', '-q', '-b', 'master');
+  git(main, 'config', 'user.email', 't@t'); git(main, 'config', 'user.name', 't');
+  git(main, 'remote', 'add', 'origin', 'https://github.com/x/y.git');
+  fs.writeFileSync(path.join(main, 'a'), '1');
+  git(main, 'add', '.'); git(main, 'commit', '-qm', 'init');
+  const wt = path.join(root, 'em-wt-demo');
+  git(main, 'worktree', 'add', '-q', '-b', 'feat/demo', wt);
+  const head = git(wt, 'rev-parse', 'HEAD');
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin);
+  const sha = ghHeadSha === 'HEAD' ? head : ghHeadSha;
+  fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\n[ "$1" = "--version" ] && echo gh && exit 0\necho ${sha}\n`, { mode: 0o755 });
+  const run = (...args) => execFileSync(process.execPath, [path.join(__dirname, '..', 'session-start-worktree-cleanup.js'), ...args], {
+    cwd: main, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, WORKTREE_CLEANUP_DRY_RUN: '' },
+  });
+  return { main, wt, git, run, fs };
+}
+
+test('should not remove anything with --dry-run but report it would', (t) => {
+  const { main, wt, git, run, fs } = setupRepo(t, { ghHeadSha: 'HEAD' });
+  const out = run('--dry-run');
+  assert.match(out, /would remove 1 worktree/);
+  assert.equal(fs.existsSync(wt), true);
+  assert.match(git(main, 'branch', '--list', 'feat/demo'), /feat\/demo/);
+});
+
+test('should remove a clean merged sibling worktree and its branch when not dry-run', (t) => {
+  const { main, wt, git, run, fs } = setupRepo(t, { ghHeadSha: 'HEAD' });
+  assert.match(run(), /removed 1 worktree/);
+  assert.equal(fs.existsSync(wt), false);
+  assert.equal(git(main, 'branch', '--list', 'feat/demo'), '');
+});
+
+test('should keep a worktree whose merged PR head differs from local HEAD', (t) => {
+  const { wt, run, fs } = setupRepo(t, { ghHeadSha: 'deadbeef' });
+  assert.match(run(), /kept 1 merged-PR worktree\(s\): em-wt-demo \(HEAD differs/);
+  assert.equal(fs.existsSync(wt), true);
+});
+
+test('should keep a worktree holding an ignored non-regenerable file nested under build/', (t) => {
+  const { wt, run, fs } = setupRepo(t, { ghHeadSha: 'HEAD' });
+  fs.writeFileSync(path.join(wt, '.gitignore'), 'build/\n');
+  // commit would change HEAD; keep it untracked-ignored instead via info/exclude
+  fs.rmSync(path.join(wt, '.gitignore'));
+  const { execFileSync } = require('node:child_process');
+  const gitDir = execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: wt, encoding: 'utf8' }).trim();
+  fs.appendFileSync(path.join(path.resolve(wt, gitDir), 'info', 'exclude'), 'build/\n');
+  fs.mkdirSync(path.join(wt, 'notes', 'build'), { recursive: true });
+  fs.writeFileSync(path.join(wt, 'notes', 'build', 'keep.txt'), 'precious');
+  assert.match(run(), /kept 1 merged-PR worktree\(s\): em-wt-demo \(ignored files\)/);
+  assert.equal(fs.existsSync(path.join(wt, 'notes', 'build', 'keep.txt')), true);
+});

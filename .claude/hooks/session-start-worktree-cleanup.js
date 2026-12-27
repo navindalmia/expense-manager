@@ -33,11 +33,19 @@
  */
 
 const { execFileSync } = require('child_process');
+const fs = require('fs');
 const path = require('path');
 
 const CALL_TIMEOUT_MS = 20000;
 const PASS_DEADLINE_MS = 60000;
-const REGENERABLE_DIRS = ['node_modules', '.expo', 'dist', 'build', 'coverage'];
+// Dependency/cache dirs are regenerable at any depth; generic output names
+// (dist/build/coverage) only at the top level or directly under a workspace,
+// so notes/build/x or src/dist/secrets.env are NOT mistaken for build output.
+const ANYWHERE_REGENERABLE = ['node_modules', '.expo'];
+const OUTPUT_DIRS = ['dist', 'build', 'coverage'];
+const WORKSPACE_DIRS = ['frontend', 'backend', 'e2e', 'mcp-database-server'];
+// Hard stop for the whole pass: per-call timeouts are clamped to what is left.
+let passDeadlineAt = Infinity;
 // Sibling worktrees of the main checkout (e.g. ../em-wt-docs) are managed only
 // when their whole basename matches this. Deliberately NOT a loose 'em-' prefix.
 const SIBLING_WORKTREE_PATTERN = /^em-wt[A-Za-z0-9._-]*$/;
@@ -56,7 +64,7 @@ function run(cmd, args, cwd) {
     return execFileSync(cmd, args, {
       encoding: 'utf8',
       cwd,
-      timeout: CALL_TIMEOUT_MS,
+      timeout: Math.max(1, Math.min(CALL_TIMEOUT_MS, passDeadlineAt - Date.now())),
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
   } catch {
@@ -71,7 +79,20 @@ function hasIrreplaceableIgnored(statusOutput) {
     .split('\n')
     .filter((l) => l.startsWith('!! '))
     .map((l) => l.slice(3).replace(/\/$/, ''))
-    .some((p) => !p.split('/').some((seg) => REGENERABLE_DIRS.includes(seg)));
+    .some((p) => !isRegenerablePath(p));
+}
+
+function isRegenerablePath(p) {
+  const segs = p.split('/');
+  if (segs.some((seg) => ANYWHERE_REGENERABLE.includes(seg))) return true;
+  if (OUTPUT_DIRS.includes(segs[0])) return true;
+  return segs.length > 1 && WORKSPACE_DIRS.includes(segs[0]) && OUTPUT_DIRS.includes(segs[1]);
+}
+
+// A symlinked or missing path is never removed: `git worktree remove` on a
+// symlink can delete the target's contents.
+function isPlainDirectory(p) {
+  try { return fs.lstatSync(p).isDirectory(); } catch { return false; }
 }
 
 function shouldRemove({ worktreePath, mainRoot, currentRoot, branch, status, mergedHeadSha, localHeadSha }) {
@@ -95,6 +116,7 @@ function listWorktrees(cwd) {
 }
 
 function main() {
+  passDeadlineAt = Date.now() + PASS_DEADLINE_MS;
   const currentRoot = run('git', ['rev-parse', '--show-toplevel']);
   if (!currentRoot) return;
   const remote = run('git', ['remote', 'get-url', 'origin'], currentRoot);
@@ -107,13 +129,14 @@ function main() {
   const mainRoot = worktrees[0].path;
 
   const dryRun = process.argv.includes('--dry-run') || process.env.WORKTREE_CLEANUP_DRY_RUN === '1';
-  const deadline = Date.now() + PASS_DEADLINE_MS;
   const removed = [];
   const kept = [];
-  for (const wt of worktrees.slice(1)) {
-    if (Date.now() > deadline) break;
+  let skipped = 0;
+  for (const [idx, wt] of worktrees.slice(1).entries()) {
+    if (Date.now() >= passDeadlineAt) { skipped = worktrees.length - 1 - idx; break; }
     if (!wt.branch) continue;
     if (!isManagedLocation(wt.path, mainRoot) || wt.path === currentRoot) continue;
+    if (!isPlainDirectory(wt.path)) continue;
     // Cheap checks first; the slow ignored-file scan only runs for a worktree
     // that is otherwise ready to remove.
     const porcelain = run('git', ['status', '--porcelain'], wt.path);
@@ -123,13 +146,15 @@ function main() {
     ], mainRoot);
     if (!mergedHeadSha) continue; // no merged PR: not a cleanup candidate, nothing to report
     const name = path.basename(wt.path);
+    if (porcelain === null) { kept.push(`${name} (git status failed)`); continue; }
     if (porcelain !== '') { kept.push(`${name} (dirty)`); continue; }
     if (mergedHeadSha !== localHeadSha) { kept.push(`${name} (HEAD differs from merged PR head)`); continue; }
     const status = run('git', ['status', '--porcelain', '--ignored'], wt.path);
     const decision = { worktreePath: wt.path, mainRoot, currentRoot, branch: wt.branch, status, mergedHeadSha, localHeadSha };
-    if (!shouldRemove(decision)) { kept.push(`${name} (ignored files)`); continue; }
+    if (!shouldRemove(decision)) { kept.push(`${name} (${status === null ? 'ignored-file scan failed' : 'ignored files'})`); continue; }
+    if (Date.now() >= passDeadlineAt) { skipped = worktrees.length - 1 - idx; break; }
     if (dryRun) { removed.push(`${name} (${wt.branch})`); continue; }
-    if (run('git', ['worktree', 'remove', wt.path], mainRoot) === null) { kept.push(`${name} (git refused removal)`); continue; }
+    if (run('git', ['worktree', 'remove', wt.path], mainRoot) === null) { kept.push(`${name} (removal failed or timed out)`); continue; }
     const branchGone = run('git', ['branch', '-D', wt.branch], mainRoot) !== null;
     removed.push(`${name} (${wt.branch}${branchGone ? '' : ', local branch NOT deleted'})`);
   }
@@ -138,6 +163,7 @@ function main() {
   if (removed.length > 0) {
     console.log(`Worktree cleanup${dryRun ? ' [dry-run]' : ''}: ${verb} ${removed.length} worktree(s) whose PR is merged: ${removed.join(', ')}.`);
   }
+  if (skipped > 0) console.log(`Worktree cleanup: deadline reached, ${skipped} worktree(s) not checked this session.`);
   if (kept.length > 0) {
     console.log(`Worktree cleanup: kept ${kept.length} merged-PR worktree(s): ${kept.join(', ')}.`);
   }
@@ -151,4 +177,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { shouldRemove, hasIrreplaceableIgnored, isManagedLocation, SIBLING_WORKTREE_PATTERN };
+module.exports = { isRegenerablePath, isPlainDirectory, shouldRemove, hasIrreplaceableIgnored, isManagedLocation, SIBLING_WORKTREE_PATTERN };
