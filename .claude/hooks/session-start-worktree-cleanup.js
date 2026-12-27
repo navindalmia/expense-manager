@@ -6,8 +6,10 @@
  *
  * Removal is deliberately conservative -- a worktree is only removed when
  * ALL of these hold (see shouldRemove):
- *   - it lives under <main checkout>/.claude/worktrees/ and is not the
- *     checkout this session runs in
+ *   - it lives in a managed location (see isManagedLocation): under
+ *     <main checkout>/.claude/worktrees/, or as a sibling directory of the
+ *     main checkout whose name matches SIBLING_WORKTREE_PATTERN (em-wt-*),
+ *     and it is not the checkout this session runs in
  *   - it is on a named branch (detached HEADs may hold unpushed work)
  *   - `git status --porcelain` is empty (no modified or untracked files)
  *   - it holds no git-ignored files other than regenerable build output
@@ -21,6 +23,11 @@
  * git/gh are unavailable or this is not a GitHub repo. Never uses --force:
  * git itself refuses to remove a dirty or locked worktree.
  *
+ * Kept-but-merged worktrees (dirty, HEAD mismatch, ignored files) are
+ * reported in one line so the owner sees what blocks cleanup. Pass
+ * --dry-run (or set WORKTREE_CLEANUP_DRY_RUN=1) to print what WOULD be
+ * removed without removing anything.
+ *
  * Known limit: it cannot tell whether another live session has its cwd
  * inside a merged, clean worktree.
  */
@@ -31,6 +38,18 @@ const path = require('path');
 const CALL_TIMEOUT_MS = 20000;
 const PASS_DEADLINE_MS = 60000;
 const REGENERABLE_DIRS = ['node_modules', '.expo', 'dist', 'build', 'coverage'];
+// Sibling worktrees of the main checkout (e.g. ../em-wt-docs) are managed only
+// when their whole basename matches this. Deliberately NOT a loose 'em-' prefix.
+const SIBLING_WORKTREE_PATTERN = /^em-wt[A-Za-z0-9._-]*$/;
+
+// True when worktreePath is a normalized absolute path inside a managed location.
+function isManagedLocation(worktreePath, mainRoot) {
+  if (!path.isAbsolute(worktreePath) || path.resolve(worktreePath) !== worktreePath) return false;
+  const managedDir = path.join(mainRoot, '.claude', 'worktrees') + path.sep;
+  if (worktreePath.startsWith(managedDir)) return true;
+  return path.dirname(worktreePath) === path.dirname(mainRoot)
+    && SIBLING_WORKTREE_PATTERN.test(path.basename(worktreePath));
+}
 
 function run(cmd, args, cwd) {
   try {
@@ -56,8 +75,7 @@ function hasIrreplaceableIgnored(statusOutput) {
 }
 
 function shouldRemove({ worktreePath, mainRoot, currentRoot, branch, status, mergedHeadSha, localHeadSha }) {
-  const managedDir = path.join(mainRoot, '.claude', 'worktrees') + path.sep;
-  if (!worktreePath.startsWith(managedDir)) return false;
+  if (!isManagedLocation(worktreePath, mainRoot)) return false;
   if (worktreePath === currentRoot) return false;
   if (!branch) return false;
   if (status === null || status === undefined) return false;
@@ -88,29 +106,40 @@ function main() {
   if (worktrees.length === 0) return;
   const mainRoot = worktrees[0].path;
 
+  const dryRun = process.argv.includes('--dry-run') || process.env.WORKTREE_CLEANUP_DRY_RUN === '1';
   const deadline = Date.now() + PASS_DEADLINE_MS;
   const removed = [];
+  const kept = [];
   for (const wt of worktrees.slice(1)) {
     if (Date.now() > deadline) break;
     if (!wt.branch) continue;
+    if (!isManagedLocation(wt.path, mainRoot) || wt.path === currentRoot) continue;
     // Cheap checks first; the slow ignored-file scan only runs for a worktree
     // that is otherwise ready to remove.
-    if (run('git', ['status', '--porcelain'], wt.path) !== '') continue;
+    const porcelain = run('git', ['status', '--porcelain'], wt.path);
     const localHeadSha = run('git', ['rev-parse', 'HEAD'], wt.path);
     const mergedHeadSha = run('gh', [
       'pr', 'list', '--head', wt.branch, '--state', 'merged', '--json', 'headRefOid', '--jq', '.[0].headRefOid // empty',
     ], mainRoot);
-    if (!mergedHeadSha || mergedHeadSha !== localHeadSha) continue;
+    if (!mergedHeadSha) continue; // no merged PR: not a cleanup candidate, nothing to report
+    const name = path.basename(wt.path);
+    if (porcelain !== '') { kept.push(`${name} (dirty)`); continue; }
+    if (mergedHeadSha !== localHeadSha) { kept.push(`${name} (HEAD differs from merged PR head)`); continue; }
     const status = run('git', ['status', '--porcelain', '--ignored'], wt.path);
     const decision = { worktreePath: wt.path, mainRoot, currentRoot, branch: wt.branch, status, mergedHeadSha, localHeadSha };
-    if (!shouldRemove(decision)) continue;
-    if (run('git', ['worktree', 'remove', wt.path], mainRoot) === null) continue;
+    if (!shouldRemove(decision)) { kept.push(`${name} (ignored files)`); continue; }
+    if (dryRun) { removed.push(`${name} (${wt.branch})`); continue; }
+    if (run('git', ['worktree', 'remove', wt.path], mainRoot) === null) { kept.push(`${name} (git refused removal)`); continue; }
     const branchGone = run('git', ['branch', '-D', wt.branch], mainRoot) !== null;
-    removed.push(`${path.basename(wt.path)} (${wt.branch}${branchGone ? '' : ', local branch NOT deleted'})`);
+    removed.push(`${name} (${wt.branch}${branchGone ? '' : ', local branch NOT deleted'})`);
   }
 
+  const verb = dryRun ? 'would remove' : 'removed';
   if (removed.length > 0) {
-    console.log(`Worktree cleanup: removed ${removed.length} worktree(s) whose PR is merged: ${removed.join(', ')}.`);
+    console.log(`Worktree cleanup${dryRun ? ' [dry-run]' : ''}: ${verb} ${removed.length} worktree(s) whose PR is merged: ${removed.join(', ')}.`);
+  }
+  if (kept.length > 0) {
+    console.log(`Worktree cleanup: kept ${kept.length} merged-PR worktree(s): ${kept.join(', ')}.`);
   }
 }
 
@@ -122,4 +151,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { shouldRemove, hasIrreplaceableIgnored };
+module.exports = { shouldRemove, hasIrreplaceableIgnored, isManagedLocation, SIBLING_WORKTREE_PATTERN };
