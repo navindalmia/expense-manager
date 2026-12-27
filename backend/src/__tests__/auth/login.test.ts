@@ -80,7 +80,7 @@ describe('Login Endpoint', () => {
   // ========== INVALID CREDENTIALS ==========
 
   test('2. Should reject invalid password', async () => {
-    (prisma.user.update as jest.Mock).mockResolvedValue({ failedLoginAttempts: 1 });
+    (prisma.$queryRaw as unknown as jest.Mock).mockResolvedValue([{ failedLoginAttempts: 1, lockedUntil: null }]);
     mockReq.body = {
       email: 'user@example.com',
       password: 'WrongPassword123!',
@@ -209,13 +209,9 @@ describe('Login Endpoint', () => {
 
     await login(mockReq as Request, mockRes as Response);
 
-    // Counter is incremented atomically in the DB, not computed from the stale read
-    expect(prisma.user.update).toHaveBeenCalledWith({
-      where: { id: 1 },
-      data: { failedLoginAttempts: { increment: 1 } },
-      select: { failedLoginAttempts: true },
-    });
-    expect(prisma.user.update).toHaveBeenCalledTimes(1); // below threshold: no lock write
+    // Counting + lock decision is ONE atomic statement, not computed from the stale read
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(prisma.user.update).not.toHaveBeenCalled();
   });
 
   test('7. Should lock account after 5 failed attempts', async () => {
@@ -234,12 +230,15 @@ describe('Login Endpoint', () => {
       lockedUntil: null,
       failedLoginAttempts: 4, // This is the 5th attempt
     });
-    (prisma.user.update as jest.Mock).mockResolvedValueOnce({ failedLoginAttempts: 5 });
+    (prisma.$queryRaw as unknown as jest.Mock).mockResolvedValueOnce([{ failedLoginAttempts: 5, lockedUntil: new Date(Date.now() + 15 * 60 * 1000) }]);
 
     await login(mockReq as Request, mockRes as Response);
 
-    const lockCall = (prisma.user.update as jest.Mock).mock.calls[1];
-    expect(lockCall[0].data.lockedUntil).toBeInstanceOf(Date);
+    // The lock is written by the same atomic statement that reached the threshold
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    const values = (prisma.$queryRaw as unknown as jest.Mock).mock.calls[0].slice(1);
+    expect(values).toContain(5); // threshold
+    expect(values[values.length - 2]).toBeInstanceOf(Date); // lockUntil
   });
 
   test('8. Should allow login after lockout period expires', async () => {
@@ -459,7 +458,7 @@ describe('Login lockout responses', () => {
 
   it('should not report a lock whose expiry is exactly now', async () => {
     (prisma.user.findUnique as jest.Mock).mockResolvedValue(lockedUser(new Date(Date.now() - 1), 5));
-    (prisma.user.update as jest.Mock).mockResolvedValue({ failedLoginAttempts: 1 });
+    (prisma.$queryRaw as unknown as jest.Mock).mockResolvedValue([{ failedLoginAttempts: 1, lockedUntil: null }]);
 
     await login(req(), res);
 

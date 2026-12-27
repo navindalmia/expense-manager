@@ -490,6 +490,7 @@ describe('Auth Controller', () => {
       });
 
       (passwordHelper.comparePassword as jest.Mock).mockResolvedValue(false);
+      (prisma.$queryRaw as unknown as jest.Mock).mockResolvedValue([{ failedLoginAttempts: 1, lockedUntil: null }]);
 
       await login(req as Request, res as Response);
 
@@ -516,16 +517,14 @@ describe('Auth Controller', () => {
       });
 
       (passwordHelper.comparePassword as jest.Mock).mockResolvedValue(false);
-      (prisma.user.update as jest.Mock).mockResolvedValue({
-        failedLoginAttempts: 3,
-      });
+      (prisma.$queryRaw as unknown as jest.Mock).mockResolvedValue([{ failedLoginAttempts: 3, lockedUntil: null }]);
 
       await login(req as Request, res as Response);
 
       expect(statusCode).toBe(401);
       // Counter is incremented atomically in the DB, not from the stale read
-      const updateCall = (prisma.user.update as jest.Mock).mock.calls[0];
-      expect(updateCall[0].data.failedLoginAttempts).toEqual({ increment: 1 });
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
     it('should lock account after 5 failed attempts', async () => {
@@ -545,17 +544,14 @@ describe('Auth Controller', () => {
       });
 
       (passwordHelper.comparePassword as jest.Mock).mockResolvedValue(false);
-      (prisma.user.update as jest.Mock).mockResolvedValue({
-        failedLoginAttempts: 5,
-        lockedUntil: new Date(Date.now() + 15 * 60 * 1000),
-      });
+      (prisma.$queryRaw as unknown as jest.Mock).mockResolvedValue([
+        { failedLoginAttempts: 5, lockedUntil: new Date(Date.now() + 15 * 60 * 1000) },
+      ]);
 
       await login(req as Request, res as Response);
 
-      expect(statusCode).toBe(401);
-      // Verify lock was set (second write, after the atomic increment reached the threshold)
-      const lockCall = (prisma.user.update as jest.Mock).mock.calls[1];
-      expect(lockCall[0].data.lockedUntil).toBeInstanceOf(Date);
+      expect(statusCode).toBe(401); // the failing attempt itself is still a 401; the NEXT one gets 429
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
     });
 
     it('should reject login when account is locked', async () => {

@@ -3,6 +3,7 @@
  */
 
 import prisma from '../../lib/prisma';
+import { installLockoutDbFake, LockoutRow } from '../helpers/lockoutDbFake';
 import {
   ACCOUNT_LOCKOUT_DURATION_MINUTES,
   ACCOUNT_LOCKOUT_THRESHOLD,
@@ -31,66 +32,105 @@ describe('getLockRemainingMinutes', () => {
   it('should report at least 1 minute for a lock with seconds left', () => {
     expect(getLockRemainingMinutes(new Date(NOW.getTime() + 500), NOW)).toBe(1);
   });
+
+  it('should treat a lock expiring 1 ms from now as locked and 1 ms ago as free', () => {
+    expect(getLockRemainingMinutes(new Date(NOW.getTime() + 1), NOW)).toBe(1);
+    expect(getLockRemainingMinutes(new Date(NOW.getTime() - 1), NOW)).toBe(0);
+  });
+
+  it('should round exact minute boundaries without drifting up', () => {
+    expect(getLockRemainingMinutes(new Date(NOW.getTime() + 60_000), NOW)).toBe(1);
+    expect(getLockRemainingMinutes(new Date(NOW.getTime() + 60_001), NOW)).toBe(2);
+  });
 });
 
-describe('recordFailedLogin', () => {
+describe('recordFailedLogin (stateful fake of the atomic statement)', () => {
+  let row: LockoutRow;
   beforeEach(() => {
     jest.clearAllMocks();
-    (prisma.user.updateMany as jest.Mock).mockResolvedValue({ count: 0 });
+    row = { failedLoginAttempts: 0, lockedUntil: null };
+    installLockoutDbFake(row);
   });
 
-  it('should reset only an expired lock before counting the new failure', async () => {
-    (prisma.user.update as jest.Mock).mockResolvedValue({ failedLoginAttempts: 1 });
-
+  it('should issue exactly one statement and no separate read/write calls', async () => {
     await recordFailedLogin(7, NOW);
 
-    expect(prisma.user.updateMany).toHaveBeenCalledWith({
-      where: { id: 7, lockedUntil: { lte: NOW } },
-      data: { failedLoginAttempts: 0, lockedUntil: null },
-    });
-    const order = [
-      (prisma.user.updateMany as jest.Mock).mock.invocationCallOrder[0],
-      (prisma.user.update as jest.Mock).mock.invocationCallOrder[0],
-    ];
-    expect(order[0]).toBeLessThan(order[1]!);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
   });
 
-  it('should not lock below the threshold', async () => {
-    (prisma.user.update as jest.Mock).mockResolvedValue({ failedLoginAttempts: ACCOUNT_LOCKOUT_THRESHOLD - 1 });
+  it('should count without locking below the threshold', async () => {
+    row.failedLoginAttempts = ACCOUNT_LOCKOUT_THRESHOLD - 2;
 
     const result = await recordFailedLogin(7, NOW);
 
     expect(result).toEqual({ failedAttempts: ACCOUNT_LOCKOUT_THRESHOLD - 1, locked: false });
-    expect(prisma.user.update).toHaveBeenCalledTimes(1);
+    expect(row.lockedUntil).toBeNull();
   });
 
   it('should lock for the configured duration exactly at the threshold', async () => {
-    (prisma.user.update as jest.Mock).mockResolvedValueOnce({ failedLoginAttempts: ACCOUNT_LOCKOUT_THRESHOLD });
+    row.failedLoginAttempts = ACCOUNT_LOCKOUT_THRESHOLD - 1;
 
     const result = await recordFailedLogin(7, NOW);
 
     expect(result).toEqual({ failedAttempts: ACCOUNT_LOCKOUT_THRESHOLD, locked: true });
-    expect(prisma.user.update).toHaveBeenLastCalledWith({
-      where: { id: 7 },
-      data: { lockedUntil: minutesFromNow(ACCOUNT_LOCKOUT_DURATION_MINUTES) },
-    });
+    expect(row.lockedUntil).toEqual(minutesFromNow(ACCOUNT_LOCKOUT_DURATION_MINUTES));
   });
 
-  it('should use an atomic increment so concurrent failures are not lost', async () => {
-    (prisma.user.update as jest.Mock).mockResolvedValue({ failedLoginAttempts: 2 });
+  it('should restart the window at 1 when the lock expired exactly now (boundary)', async () => {
+    row.failedLoginAttempts = ACCOUNT_LOCKOUT_THRESHOLD;
+    row.lockedUntil = NOW;
 
-    await Promise.all([recordFailedLogin(7, NOW), recordFailedLogin(7, NOW)]);
+    const result = await recordFailedLogin(7, NOW);
 
-    const incrementCalls = (prisma.user.update as jest.Mock).mock.calls.filter(
-      ([arg]) => arg.data.failedLoginAttempts !== undefined
-    );
-    expect(incrementCalls).toHaveLength(2);
-    incrementCalls.forEach(([arg]) => expect(arg.data.failedLoginAttempts).toEqual({ increment: 1 }));
+    expect(result).toEqual({ failedAttempts: 1, locked: false });
+    expect(row.lockedUntil).toBeNull();
+  });
+
+  it('should leave a lock that expires 1 ms in the future untouched (boundary)', async () => {
+    const until = new Date(NOW.getTime() + 1);
+    row.failedLoginAttempts = ACCOUNT_LOCKOUT_THRESHOLD;
+    row.lockedUntil = until;
+
+    const result = await recordFailedLogin(7, NOW);
+
+    expect(result.locked).toBe(true);
+    expect(row).toEqual({ failedLoginAttempts: ACCOUNT_LOCKOUT_THRESHOLD, lockedUntil: until });
+  });
+
+  it('should not extend the lock or inflate the counter when a concurrent failure lands after the lock', async () => {
+    // Four failures lock the account at the 5th; a burst of in-flight stragglers follows.
+    row.failedLoginAttempts = ACCOUNT_LOCKOUT_THRESHOLD - 1;
+    await recordFailedLogin(7, NOW);
+    const lockedUntil = row.lockedUntil;
+
+    const later = new Date(NOW.getTime() + 5_000);
+    await Promise.all([recordFailedLogin(7, later), recordFailedLogin(7, later), recordFailedLogin(7, later)]);
+
+    expect(row.failedLoginAttempts).toBe(ACCOUNT_LOCKOUT_THRESHOLD);
+    expect(row.lockedUntil).toEqual(lockedUntil);
+  });
+
+  it('should lock exactly once when failures race across the threshold', async () => {
+    row.failedLoginAttempts = ACCOUNT_LOCKOUT_THRESHOLD - 2;
+
+    const results = await Promise.all([1, 2, 3, 4].map(() => recordFailedLogin(7, NOW)));
+
+    expect(results.filter((r) => r.locked)).toHaveLength(3); // 5th, and stragglers that observe the lock
+    expect(row.failedLoginAttempts).toBe(ACCOUNT_LOCKOUT_THRESHOLD);
+    expect(row.lockedUntil).toEqual(minutesFromNow(ACCOUNT_LOCKOUT_DURATION_MINUTES));
   });
 
   it('should propagate database errors instead of swallowing them (fail closed)', async () => {
-    (prisma.user.update as jest.Mock).mockRejectedValue(new Error('db down'));
+    (prisma.$queryRaw as unknown as jest.Mock).mockRejectedValue(new Error('db down'));
 
     await expect(recordFailedLogin(7, NOW)).rejects.toThrow('db down');
+  });
+
+  it('should throw when the user row no longer exists (fail closed)', async () => {
+    (prisma.$queryRaw as unknown as jest.Mock).mockResolvedValue([]);
+
+    await expect(recordFailedLogin(7, NOW)).rejects.toThrow('user 7 not found');
   });
 });

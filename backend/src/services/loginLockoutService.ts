@@ -5,9 +5,12 @@
  * controller only asks questions ("how long is left?") and records outcomes.
  *
  * Rules:
- *  - Failed attempts are counted with an atomic DB increment (no read-modify-write).
- *  - A lock that has expired starts a fresh window: the counter is reset before
- *    the next failure is counted, so one typo after the lock does not re-lock.
+ *  - Counting, expiry reset and the lock decision are ONE SQL statement, so the
+ *    threshold decision is atomic with the increment (Postgres row lock serialises
+ *    concurrent failures; no read-modify-write, no window where count>=threshold
+ *    but the lock is unwritten).
+ *  - A lock that has expired starts a fresh window: the counter restarts at 1 for
+ *    the next failure, so one typo after the lock does not re-lock.
  *  - Attempts made while locked are rejected before the password check and are
  *    never counted, so they cannot extend the lock.
  */
@@ -19,9 +22,14 @@ export const ACCOUNT_LOCKOUT_DURATION_MINUTES = 15;
 
 const MS_PER_MINUTE = 60 * 1000;
 
-export interface FailedLoginResult {
+interface FailedLoginResult {
   failedAttempts: number;
   locked: boolean;
+}
+
+interface FailedLoginRow {
+  failedLoginAttempts: number;
+  lockedUntil: Date | null;
 }
 
 /**
@@ -35,29 +43,42 @@ export function getLockRemainingMinutes(lockedUntil: Date | null, now: Date = ne
 
 /**
  * Records one failed password attempt and locks the account when the threshold is reached.
- * Only call for an account that is not currently locked.
+ *
+ * Single atomic UPDATE ... RETURNING:
+ *  - lock still active (concurrent request already locked it): nothing changes, so a
+ *    burst can neither extend the lock nor inflate the counter;
+ *  - lock expired: the window restarts, this failure is attempt 1;
+ *  - otherwise: counter + 1, and lockedUntil is set in the same statement when the new
+ *    count reaches the threshold.
+ * Callers must still reject an already-locked account before comparing the password.
  */
 export async function recordFailedLogin(userId: number, now: Date = new Date()): Promise<FailedLoginResult> {
-  // Conditional + idempotent: only matches a lock that has already expired, so
-  // concurrent requests cannot reset a fresh in-progress window.
-  await prisma.user.updateMany({
-    where: { id: userId, lockedUntil: { lte: now } },
-    data: { failedLoginAttempts: 0, lockedUntil: null },
-  });
+  const lockUntil = new Date(now.getTime() + ACCOUNT_LOCKOUT_DURATION_MINUTES * MS_PER_MINUTE);
 
-  const { failedLoginAttempts } = await prisma.user.update({
-    where: { id: userId },
-    data: { failedLoginAttempts: { increment: 1 } },
-    select: { failedLoginAttempts: true },
-  });
+  const rows = await prisma.$queryRaw<FailedLoginRow[]>`
+    UPDATE "User" SET
+      "failedLoginAttempts" = CASE
+        WHEN "lockedUntil" IS NOT NULL AND "lockedUntil" > ${now} THEN "failedLoginAttempts"
+        WHEN "lockedUntil" IS NOT NULL THEN 1
+        ELSE "failedLoginAttempts" + 1
+      END,
+      "lockedUntil" = CASE
+        WHEN "lockedUntil" IS NOT NULL AND "lockedUntil" > ${now} THEN "lockedUntil"
+        WHEN (CASE WHEN "lockedUntil" IS NOT NULL THEN 1 ELSE "failedLoginAttempts" + 1 END) >= ${ACCOUNT_LOCKOUT_THRESHOLD}
+          THEN ${lockUntil}
+        ELSE NULL
+      END
+    WHERE "id" = ${userId}
+    RETURNING "failedLoginAttempts", "lockedUntil"`;
 
-  const locked = failedLoginAttempts >= ACCOUNT_LOCKOUT_THRESHOLD;
-  if (locked) {
-    await prisma.user.update({
-      where: { id: userId },
-      data: { lockedUntil: new Date(now.getTime() + ACCOUNT_LOCKOUT_DURATION_MINUTES * MS_PER_MINUTE) },
-    });
+  const row = rows[0];
+  if (!row) {
+    // User vanished between the credential check and the failure write: fail closed.
+    throw new Error(`recordFailedLogin: user ${userId} not found`);
   }
 
-  return { failedAttempts: failedLoginAttempts, locked };
+  return {
+    failedAttempts: row.failedLoginAttempts,
+    locked: getLockRemainingMinutes(row.lockedUntil, now) > 0,
+  };
 }

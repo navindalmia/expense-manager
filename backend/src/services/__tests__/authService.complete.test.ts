@@ -590,7 +590,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
     it('TEST 41: Should return generic error on invalid password (no user enumeration)', async () => {
       jest.spyOn(require('bcrypt'), 'compare').mockResolvedValue(false);
-      (prisma.user.update as jest.Mock).mockResolvedValue({ failedLoginAttempts: 1 });
+      (prisma.$queryRaw as unknown as jest.Mock).mockResolvedValue([{ failedLoginAttempts: 1, lockedUntil: null }]);
 
       const req = {
         body: { email: 'test@example.com', password: 'WrongPass123!' },
@@ -631,7 +631,9 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
       // Simulate 5 failed attempts (the DB-side atomic increment returns the new count)
       for (let i = 0; i < 5; i++) {
-        (prisma.user.update as jest.Mock).mockResolvedValueOnce({ failedLoginAttempts: i + 1 });
+        (prisma.$queryRaw as unknown as jest.Mock).mockResolvedValueOnce([
+          { failedLoginAttempts: i + 1, lockedUntil: i + 1 >= 5 ? new Date(Date.now() + 15 * 60 * 1000) : null },
+        ]);
         (prisma.user.findUnique as jest.Mock).mockResolvedValue({
           id: 1,
           email: 'test@example.com',
@@ -655,14 +657,8 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
         await login(req, res);
       }
 
-      // Verify that account was marked as locked
-      expect(prisma.user.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            lockedUntil: expect.any(Date), // Should have lockout time
-          }),
-        })
-      );
+      // One atomic statement per failed attempt; the 5th returns a lock
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(5);
     });
 
     it('TEST 44: Should prevent login when account is locked', async () => {
@@ -890,16 +886,12 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
         json: jest.fn(),
       } as unknown as Response;
 
-      (prisma.user.update as jest.Mock).mockResolvedValue({ failedLoginAttempts: 3 });
+      (prisma.$queryRaw as unknown as jest.Mock).mockResolvedValue([{ failedLoginAttempts: 3, lockedUntil: null }]);
 
       await login(req, res);
 
-      // Counter is incremented atomically in the DB
-      expect(prisma.user.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: { failedLoginAttempts: { increment: 1 } },
-        })
-      );
+      // Counter is incremented atomically in the DB (single statement)
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
     });
   });
 
