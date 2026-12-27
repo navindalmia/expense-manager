@@ -14,9 +14,9 @@ import { ZodError } from 'zod';
 import { createVerificationToken, sendVerificationEmail } from '../services/emailVerificationService';
 import { logger } from '../utils/logger';
 import { isEmailVerificationRequired } from '../lib/config';
+import i18next from '../utils/i18n';
+import { getLockRemainingMinutes, recordFailedLogin } from '../services/loginLockoutService';
 
-const ACCOUNT_LOCKOUT_THRESHOLD = 5;
-const ACCOUNT_LOCKOUT_DURATION_MINUTES = 15;
 
 /**
  * User signup / registration endpoint
@@ -202,12 +202,15 @@ export async function login(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    // Check if account is locked
-    if (user.lockedUntil && new Date() < user.lockedUntil) {
+    // Check if account is locked (attempts while locked are not counted, so they never extend the lock)
+    const minutesRemaining = getLockRemainingMinutes(user.lockedUntil);
+    if (minutesRemaining > 0) {
+      const lng = (req as Request & { language?: string }).language ?? 'en';
       res.status(429).json({
         success: false,
-        message: 'Account is temporarily locked. Please try again later.',
+        message: i18next.t('AUTH.ACCOUNT_LOCKED', { lng, count: minutesRemaining }),
         error: 'ACCOUNT_LOCKED',
+        details: { retryAfterMinutes: minutesRemaining },
       });
       return;
     }
@@ -216,19 +219,7 @@ export async function login(req: Request, res: Response): Promise<void> {
     const isPasswordValid = await comparePassword(password, user.password || '');
 
     if (!isPasswordValid) {
-      // Increment failed login attempts
-      const newFailedAttempts = user.failedLoginAttempts + 1;
-      const shouldLock = newFailedAttempts >= ACCOUNT_LOCKOUT_THRESHOLD;
-
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          failedLoginAttempts: newFailedAttempts,
-          lockedUntil: shouldLock
-            ? new Date(Date.now() + ACCOUNT_LOCKOUT_DURATION_MINUTES * 60 * 1000)
-            : null,
-        },
-      });
+      await recordFailedLogin(user.id);
 
       res.status(401).json({
         success: false,

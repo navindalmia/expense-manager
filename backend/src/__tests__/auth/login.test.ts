@@ -80,6 +80,7 @@ describe('Login Endpoint', () => {
   // ========== INVALID CREDENTIALS ==========
 
   test('2. Should reject invalid password', async () => {
+    (prisma.user.update as jest.Mock).mockResolvedValue({ failedLoginAttempts: 1 });
     mockReq.body = {
       email: 'user@example.com',
       password: 'WrongPassword123!',
@@ -208,13 +209,13 @@ describe('Login Endpoint', () => {
 
     await login(mockReq as Request, mockRes as Response);
 
+    // Counter is incremented atomically in the DB, not computed from the stale read
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: 1 },
-      data: {
-        failedLoginAttempts: 1,
-        lockedUntil: null,
-      },
+      data: { failedLoginAttempts: { increment: 1 } },
+      select: { failedLoginAttempts: true },
     });
+    expect(prisma.user.update).toHaveBeenCalledTimes(1); // below threshold: no lock write
   });
 
   test('7. Should lock account after 5 failed attempts', async () => {
@@ -233,12 +234,12 @@ describe('Login Endpoint', () => {
       lockedUntil: null,
       failedLoginAttempts: 4, // This is the 5th attempt
     });
+    (prisma.user.update as jest.Mock).mockResolvedValueOnce({ failedLoginAttempts: 5 });
 
     await login(mockReq as Request, mockRes as Response);
 
-    const updateCall = (prisma.user.update as jest.Mock).mock.calls[0];
-    expect(updateCall[0].data.failedLoginAttempts).toBe(5);
-    expect(updateCall[0].data.lockedUntil).toBeDefined();
+    const lockCall = (prisma.user.update as jest.Mock).mock.calls[1];
+    expect(lockCall[0].data.lockedUntil).toBeInstanceOf(Date);
   });
 
   test('8. Should allow login after lockout period expires', async () => {
@@ -422,5 +423,46 @@ describe('Login Endpoint', () => {
         }),
       })
     );
+  });
+});
+
+describe('Login lockout responses', () => {
+  const lockedUser = (lockedUntil: Date | null, failedLoginAttempts: number) => ({
+    id: 1, email: 'user@example.com', name: 'J', password: 'h', emailVerified: true, isActive: true,
+    lockedUntil, failedLoginAttempts,
+  });
+  let json: jest.Mock;
+  let res: Response;
+  const req = (): Request => ({ body: { email: 'user@example.com', password: 'SecurePass123!' } } as Request);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    json = jest.fn();
+    res = { status: jest.fn().mockReturnValue({ json })} as unknown as Response;
+    (passwordHelper.comparePassword as jest.Mock).mockResolvedValue(false);
+  });
+
+  it('should return remaining minutes, and not count the attempt while locked', async () => {
+    (prisma.user.findUnique as jest.Mock).mockResolvedValue(lockedUser(new Date(Date.now() + 7 * 60 * 1000 - 1000), 5));
+
+    await login(req(), res);
+
+    expect(res.status).toHaveBeenCalledWith(429);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({
+      error: 'ACCOUNT_LOCKED',
+      details: { retryAfterMinutes: 7 },
+    }));
+    expect(passwordHelper.comparePassword).not.toHaveBeenCalled();
+    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('should not report a lock whose expiry is exactly now', async () => {
+    (prisma.user.findUnique as jest.Mock).mockResolvedValue(lockedUser(new Date(Date.now() - 1), 5));
+    (prisma.user.update as jest.Mock).mockResolvedValue({ failedLoginAttempts: 1 });
+
+    await login(req(), res);
+
+    expect(res.status).toHaveBeenCalledWith(401);
   });
 });

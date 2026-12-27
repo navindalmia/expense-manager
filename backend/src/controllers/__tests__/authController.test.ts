@@ -523,9 +523,9 @@ describe('Auth Controller', () => {
       await login(req as Request, res as Response);
 
       expect(statusCode).toBe(401);
-      // Verify update was called with incremented attempts
+      // Counter is incremented atomically in the DB, not from the stale read
       const updateCall = (prisma.user.update as jest.Mock).mock.calls[0];
-      expect(updateCall[0].data.failedLoginAttempts).toBe(3);
+      expect(updateCall[0].data.failedLoginAttempts).toEqual({ increment: 1 });
     });
 
     it('should lock account after 5 failed attempts', async () => {
@@ -553,9 +553,9 @@ describe('Auth Controller', () => {
       await login(req as Request, res as Response);
 
       expect(statusCode).toBe(401);
-      // Verify lock was set
-      const updateCall = (prisma.user.update as jest.Mock).mock.calls[0];
-      expect(updateCall[0].data.lockedUntil).toBeDefined();
+      // Verify lock was set (second write, after the atomic increment reached the threshold)
+      const lockCall = (prisma.user.update as jest.Mock).mock.calls[1];
+      expect(lockCall[0].data.lockedUntil).toBeInstanceOf(Date);
     });
 
     it('should reject login when account is locked', async () => {
@@ -580,7 +580,7 @@ describe('Auth Controller', () => {
 
       expect(statusCode).toBe(429);
       expect(jsonData.error).toBe('ACCOUNT_LOCKED');
-      expect(jsonData.message).toContain('temporarily locked');
+      expect(jsonData.details).toEqual({ retryAfterMinutes: 10 });
     });
 
     it('should unlock account after lockout period expires', async () => {

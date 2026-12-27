@@ -590,6 +590,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
     it('TEST 41: Should return generic error on invalid password (no user enumeration)', async () => {
       jest.spyOn(require('bcrypt'), 'compare').mockResolvedValue(false);
+      (prisma.user.update as jest.Mock).mockResolvedValue({ failedLoginAttempts: 1 });
 
       const req = {
         body: { email: 'test@example.com', password: 'WrongPass123!' },
@@ -628,8 +629,9 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
     it('TEST 43: Should lock account after 5 failed login attempts', async () => {
       jest.spyOn(require('bcrypt'), 'compare').mockResolvedValue(false);
 
-      // Simulate 5 failed attempts
+      // Simulate 5 failed attempts (the DB-side atomic increment returns the new count)
       for (let i = 0; i < 5; i++) {
+        (prisma.user.update as jest.Mock).mockResolvedValueOnce({ failedLoginAttempts: i + 1 });
         (prisma.user.findUnique as jest.Mock).mockResolvedValue({
           id: 1,
           email: 'test@example.com',
@@ -657,7 +659,6 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
       expect(prisma.user.update).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
-            failedLoginAttempts: 5,
             lockedUntil: expect.any(Date), // Should have lockout time
           }),
         })
@@ -889,14 +890,14 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
         json: jest.fn(),
       } as unknown as Response;
 
+      (prisma.user.update as jest.Mock).mockResolvedValue({ failedLoginAttempts: 3 });
+
       await login(req, res);
 
-      // Should increment from 2 to 3
+      // Counter is incremented atomically in the DB
       expect(prisma.user.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({
-            failedLoginAttempts: 3,
-          }),
+          data: { failedLoginAttempts: { increment: 1 } },
         })
       );
     });

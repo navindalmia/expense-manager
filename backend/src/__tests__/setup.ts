@@ -34,6 +34,7 @@ jest.mock('../lib/prisma', () => ({
       findUnique: jest.fn(),
       delete: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
     },
     group: {
       create: jest.fn(),
