@@ -16,6 +16,7 @@
  */
 
 import prisma from '../lib/prisma';
+import { AppError } from '../errors/AppError';
 
 export const ACCOUNT_LOCKOUT_THRESHOLD = 5;
 export const ACCOUNT_LOCKOUT_DURATION_MINUTES = 15;
@@ -74,7 +75,7 @@ export async function recordFailedLogin(userId: number, now: Date = new Date()):
   const row = rows[0];
   if (!row) {
     // User vanished between the credential check and the failure write: fail closed.
-    throw new Error(`recordFailedLogin: user ${userId} not found`);
+    throw new AppError('USER.NOT_FOUND', 404, 'USER_NOT_FOUND');
   }
 
   return {

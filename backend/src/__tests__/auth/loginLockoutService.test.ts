@@ -131,6 +131,6 @@ describe('recordFailedLogin (stateful fake of the atomic statement)', () => {
   it('should throw when the user row no longer exists (fail closed)', async () => {
     (prisma.$queryRaw as unknown as jest.Mock).mockResolvedValue([]);
 
-    await expect(recordFailedLogin(7, NOW)).rejects.toThrow('user 7 not found');
+    await expect(recordFailedLogin(7, NOW)).rejects.toMatchObject({ messageKey: 'USER.NOT_FOUND', statusCode: 404 });
   });
 });
