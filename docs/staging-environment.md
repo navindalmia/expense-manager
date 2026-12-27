@@ -69,5 +69,5 @@ step always runs.
 ## Rate limiting and client IP
 
 - Login limiter (`RATE_LIMIT_LOGIN_*`, default 30 failed logins / 15 min per IP) counts only failed logins; successful logins never consume it. The per-account lockout is the primary brute-force control. Other limiters count every request.
-- Client IP = Express `req.ip` from `TRUST_PROXY` hops (validated 0-10; staging currently `2`). `CLIENT_IP_SOURCE=cf-connecting-ip` opts in to Cloudflare's header and is safe only if the origin is reachable solely through Cloudflare. Pick values from measured data (env-gated client-IP diagnostic logging, being added separately; not part of this change), not guesses.
+- Client IP = Express `req.ip` from `TRUST_PROXY` hops (validated 0-10; staging currently `2`). `CLIENT_IP_SOURCE=cf-connecting-ip` opts in to Cloudflare's header and is safe only if the origin is reachable solely through Cloudflare. Pick values from measured data (env-gated client-IP diagnostic logging, `middlewares/clientIpDiagnostics.ts`), not guesses.
 - The store is in memory: counters reset on restart, deploy or free-tier sleep. Move it to Redis before running more than one instance.

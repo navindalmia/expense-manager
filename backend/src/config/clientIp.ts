@@ -11,7 +11,7 @@
  *    Too low => req.ip is a proxy address and every user shares one bucket.
  *    Too high => the client can pick its own address and rotate buckets.
  *    The real hop count for staging/prod is measured, not guessed (see
- *    the client-IP diagnostic logging being added separately).
+ *    middlewares/clientIpDiagnostics.ts).
  *  - CLIENT_IP_SOURCE=cf-connecting-ip is an explicit opt-in to use the
  *    Cloudflare-set header instead. It is ONLY safe when the origin accepts
  *    traffic exclusively from Cloudflare; otherwise any client can forge it.
@@ -22,7 +22,7 @@ import { isIP } from 'net';
 import type { Request } from 'express';
 import { logger } from '../utils/logger';
 
-export type ClientIpSource = 'express' | 'cf-connecting-ip';
+type ClientIpSource = 'express' | 'cf-connecting-ip';
 
 /** Upper bound on trusted hops; a larger value is almost certainly a typo. */
 const MAX_TRUST_PROXY_HOPS = 10;

@@ -113,7 +113,7 @@ export function getRateLimitConfig(name: 'LOGIN' | 'SIGNUP' | 'VERIFY_EMAIL' | '
   };
 }
 
-export interface RateLimitOptions {
+interface RateLimitOptions {
   /**
    * 'all' (default): every request spends budget.
    * 'failures': a request spends budget only if the response ends in 401.

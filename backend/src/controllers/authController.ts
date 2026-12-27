@@ -206,6 +206,7 @@ export async function login(req: Request, res: Response): Promise<void> {
     const minutesRemaining = getLockRemainingMinutes(user.lockedUntil);
     if (minutesRemaining > 0) {
       const lng = (req as Request & { language?: string }).language ?? 'en';
+      res.setHeader('Retry-After', String(minutesRemaining * 60));
       res.status(429).json({
         success: false,
         message: i18next.t('AUTH.ACCOUNT_LOCKED', { lng, count: minutesRemaining }),

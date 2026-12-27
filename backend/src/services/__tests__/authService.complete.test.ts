@@ -407,6 +407,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
       const res = {
         status: jest.fn().mockReturnThis(),
+        setHeader: jest.fn(),
         json: jest.fn(),
       } as unknown as Response;
 
@@ -441,6 +442,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
       const res = {
         status: jest.fn().mockReturnThis(),
+        setHeader: jest.fn(),
         json: jest.fn(),
       } as unknown as Response;
 
@@ -465,6 +467,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
       const res = {
         status: jest.fn().mockReturnThis(),
+        setHeader: jest.fn(),
         json: jest.fn(),
       } as unknown as Response;
 
@@ -492,6 +495,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
       const res = {
         status: jest.fn().mockReturnThis(),
+        setHeader: jest.fn(),
         json: jest.fn(),
       } as unknown as Response;
 
@@ -524,6 +528,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
       const res = {
         status: jest.fn().mockReturnThis(),
+        setHeader: jest.fn(),
         json: jest.fn(),
       } as unknown as Response;
 
@@ -572,6 +577,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
       const res = {
         status: jest.fn().mockReturnThis(),
+        setHeader: jest.fn(),
         json: jest.fn(),
       } as unknown as Response;
 
@@ -598,6 +604,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
       const res = {
         status: jest.fn().mockReturnThis(),
+        setHeader: jest.fn(),
         json: jest.fn(),
       } as unknown as Response;
 
@@ -616,6 +623,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
       const res = {
         status: jest.fn().mockReturnThis(),
+        setHeader: jest.fn(),
         json: jest.fn(),
       } as unknown as Response;
 
@@ -651,6 +659,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
         const res = {
           status: jest.fn().mockReturnThis(),
+          setHeader: jest.fn(),
           json: jest.fn(),
         } as unknown as Response;
 
@@ -681,6 +690,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
       const res = {
         status: jest.fn().mockReturnThis(),
+        setHeader: jest.fn(),
         json: jest.fn(),
       } as unknown as Response;
 
@@ -716,6 +726,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
       const res = {
         status: jest.fn().mockReturnThis(),
+        setHeader: jest.fn(),
         json: jest.fn(),
       } as unknown as Response;
 
@@ -744,6 +755,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
       const res = {
         status: jest.fn().mockReturnThis(),
+        setHeader: jest.fn(),
         json: jest.fn(),
       } as unknown as Response;
 
@@ -769,6 +781,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
       const res = {
         status: jest.fn().mockReturnThis(),
+        setHeader: jest.fn(),
         json: jest.fn(),
       } as unknown as Response;
 
@@ -801,6 +814,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
       const res = {
         status: jest.fn().mockReturnThis(),
+        setHeader: jest.fn(),
         json: jest.fn(),
       } as unknown as Response;
 
@@ -846,6 +860,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
       const res = {
         status: jest.fn().mockReturnThis(),
+        setHeader: jest.fn(),
         json: jest.fn(),
       } as unknown as Response;
 
@@ -883,6 +898,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
       const res = {
         status: jest.fn().mockReturnThis(),
+        setHeader: jest.fn(),
         json: jest.fn(),
       } as unknown as Response;
 
@@ -908,6 +924,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
         const res = {
           status: jest.fn().mockReturnThis(),
+          setHeader: jest.fn(),
           json: jest.fn(),
         } as unknown as Response;
 
@@ -938,6 +955,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
         const res = {
           status: jest.fn().mockReturnThis(),
+          setHeader: jest.fn(),
           json: jest.fn(),
         } as unknown as Response;
 
@@ -958,6 +976,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
         const res = {
           status: jest.fn().mockReturnThis(),
+          setHeader: jest.fn(),
           json: jest.fn(),
         } as unknown as Response;
 
@@ -982,6 +1001,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
         const res = {
           status: jest.fn().mockReturnThis(),
+          setHeader: jest.fn(),
           json: jest.fn(),
         } as unknown as Response;
 
@@ -1001,6 +1021,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
         const res = {
           status: jest.fn().mockReturnThis(),
+          setHeader: jest.fn(),
           json: jest.fn(),
         } as unknown as Response;
 
@@ -1021,6 +1042,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
         const res = {
           status: jest.fn().mockReturnThis(),
+          setHeader: jest.fn(),
           json: jest.fn(),
         } as unknown as Response;
 
@@ -1050,6 +1072,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
         const res = {
           status: jest.fn().mockReturnThis(),
+          setHeader: jest.fn(),
           json: jest.fn(),
         } as unknown as Response;
 
@@ -1073,6 +1096,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
         const res = {
           status: jest.fn().mockReturnThis(),
+          setHeader: jest.fn(),
           json: jest.fn(),
         } as unknown as Response;
 
@@ -1097,6 +1121,7 @@ describe('=== AUTH SERVICE COMPLETE TEST SUITE (56 TESTS) ===', () => {
 
         const res = {
           status: jest.fn().mockReturnThis(),
+          setHeader: jest.fn(),
           json: jest.fn(),
         } as unknown as Response;
 

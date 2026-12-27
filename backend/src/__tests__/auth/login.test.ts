@@ -38,6 +38,7 @@ describe('Login Endpoint', () => {
 
     mockRes = {
       status: statusMock,
+      setHeader: jest.fn(),
     };
 
     // Setup default mocks
@@ -437,7 +438,7 @@ describe('Login lockout responses', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     json = jest.fn();
-    res = { status: jest.fn().mockReturnValue({ json })} as unknown as Response;
+    res = { status: jest.fn().mockReturnValue({ json }), setHeader: jest.fn() } as unknown as Response;
     (passwordHelper.comparePassword as jest.Mock).mockResolvedValue(false);
   });
 

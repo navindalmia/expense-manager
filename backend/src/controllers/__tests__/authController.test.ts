@@ -73,6 +73,7 @@ describe('Auth Controller', () => {
 
     res = {
       status: jest.fn().mockReturnThis(),
+      setHeader: jest.fn(),
       json: jest.fn().mockImplementation((data) => {
         jsonData = data;
         return res;
