@@ -4,6 +4,12 @@ import { ZodError } from "zod";
 import { AppError } from "../errors/AppError";
 import i18next from "../utils/i18n";
 
+/** Whole minutes to wait, when the error carries them (drives the plural-aware "try again in N minutes"). */
+function retryAfterMinutes(details: unknown): number | undefined {
+  const minutes = (details as { retryAfterMinutes?: unknown } | null | undefined)?.retryAfterMinutes;
+  return typeof minutes === 'number' ? minutes : undefined;
+}
+
 export function errorHandler(err: any, req: Request, res: Response, next: NextFunction) {
   console.error("Error caught:", err);
 
@@ -21,7 +27,7 @@ export function errorHandler(err: any, req: Request, res: Response, next: NextFu
   console.log("Translation attempt:", i18next.t(err.message, { lng: (req as any).language }));
   // Handle known AppError
   if (err instanceof AppError) {
-    const message = i18next.t(err.messageKey, { lng: lang });
+    const message = i18next.t(err.messageKey, { lng: lang, count: retryAfterMinutes(err.details) });
 
     return res.status(err.statusCode).json({
       error: message,

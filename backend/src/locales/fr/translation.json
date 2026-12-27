@@ -4,7 +4,9 @@
     "UNKNOWN_ERROR": "Une erreur inconnue s'est produite."
   },
     "RATE_LIMIT": {
-    "EXCEEDED": "Trop de requêtes. Veuillez réessayer plus tard."
+    "EXCEEDED": "Trop de requêtes. Veuillez réessayer plus tard.",
+    "EXCEEDED_one": "Trop de tentatives depuis votre réseau. Veuillez réessayer dans {{count}} minute.",
+    "EXCEEDED_other": "Trop de tentatives depuis votre réseau. Veuillez réessayer dans {{count}} minutes."
   },
   "AUTH": {
     "ACCOUNT_LOCKED_one": "Trop de tentatives de connexion échouées. Votre compte est verrouillé. Veuillez réessayer dans {{count}} minute.",

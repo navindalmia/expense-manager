@@ -11,12 +11,29 @@
  *   RATE_LIMIT_<NAME>_WINDOW_MS         window length in milliseconds
  *   with <NAME> in LOGIN, SIGNUP, VERIFY_EMAIL, RESEND_VERIFICATION
  *
- * Client IP comes from req.ip; app.ts sets `trust proxy` so that behind
- * Render's proxy it is the real client address, not the proxy's.
+ * Client IP comes from getClientIp() (config/clientIp.ts), which trusts only what
+ * Express derives from the configured TRUST_PROXY hop count.
+ *
+ * Counting modes
+ *   all       every request spends budget (signup, verification, resend)
+ *   failures  login: only responses ending in 401 spend budget, so successful
+ *             logins from a shared network (office/NAT/testers) never lock
+ *             anyone out. Successes deliberately do NOT clear the bucket: an
+ *             attacker with one valid account could otherwise reset it between
+ *             guesses. Requests already in flight when the budget runs out can
+ *             overshoot it by their number; the per-account lockout
+ *             (loginLockoutService) is the primary brute-force control and this
+ *             per-IP brake is the backstop against spraying many accounts.
+ *
+ * KNOWN LIMITS of the in-memory store (single Render instance only):
+ *   - counters reset on every restart, deploy or free-tier sleep/wake;
+ *   - with more than one instance each keeps its own counters, so the effective
+ *     limit multiplies. Move the store to Redis (or similar) BEFORE scaling out.
  */
 
 import { Request, Response, NextFunction, RequestHandler } from 'express';
 import { AppError } from '../errors/AppError';
+import { getClientIp } from '../config/clientIp';
 
 interface WindowEntry {
   count: number;
@@ -84,7 +101,7 @@ const HOUR_MS = 60 * 60 * 1000;
 /** Defaults, overridable per limiter through env; read at request time. */
 export function getRateLimitConfig(name: 'LOGIN' | 'SIGNUP' | 'VERIFY_EMAIL' | 'RESEND_VERIFICATION'): RateLimitConfig {
   const defaults: Record<typeof name, RateLimitConfig> = {
-    LOGIN: { maxRequests: 10, windowMs: 15 * 60 * 1000 },
+    LOGIN: { maxRequests: 30, windowMs: 15 * 60 * 1000 },
     SIGNUP: { maxRequests: 5, windowMs: HOUR_MS },
     VERIFY_EMAIL: { maxRequests: 10, windowMs: HOUR_MS },
     RESEND_VERIFICATION: { maxRequests: 5, windowMs: HOUR_MS },
@@ -95,15 +112,47 @@ export function getRateLimitConfig(name: 'LOGIN' | 'SIGNUP' | 'VERIFY_EMAIL' | '
   };
 }
 
+export interface RateLimitOptions {
+  /**
+   * 'all' (default): every request spends budget.
+   * 'failures': a request spends budget only if the response ends in 401.
+   */
+  count?: 'all' | 'failures';
+}
+
+const FAILED_AUTH_STATUS = 401;
+const SECONDS_PER_MINUTE = 60;
+
+function tooManyRequests(res: Response, resetTime: number, now: number): AppError {
+  const retryAfter = Math.max(1, Math.ceil((resetTime - now) / 1000));
+  const retryAfterMinutes = Math.max(1, Math.ceil(retryAfter / SECONDS_PER_MINUTE));
+  res.setHeader('Retry-After', String(retryAfter));
+  return new AppError('RATE_LIMIT.EXCEEDED', 429, 'RATE_LIMIT_EXCEEDED', { retryAfter, retryAfterMinutes });
+}
+
+/** Adds one hit to the key's window, opening a new window if none is active. */
+function recordHit(key: string, windowMs: number, now: number): void {
+  const entry = rateLimitStore.get(key);
+  if (entry && entry.resetTime > now) {
+    entry.count++;
+    return;
+  }
+  enforceStoreCap(now);
+  rateLimitStore.set(key, { count: 1, resetTime: now + windowMs });
+}
+
 /**
  * Generic rate limiting middleware factory.
  * @param config Limit and window, or a function returning them (evaluated per request)
  * @param keyFn Function to extract the key (IP, email, etc)
+ * @param options Counting mode (see file doc)
  */
 export function createRateLimitMiddleware(
   config: RateLimitConfig | (() => RateLimitConfig),
-  keyFn: (req: Request) => string
+  keyFn: (req: Request) => string,
+  options: RateLimitOptions = {}
 ): RequestHandler {
+  const countFailuresOnly = options.count === 'failures';
   return (req: Request, res: Response, next: NextFunction): void => {
     if (isRateLimitDisabled()) {
       next();
@@ -115,46 +164,46 @@ export function createRateLimitMiddleware(
     const key = keyFn(req);
     const now = Date.now();
     const entry = rateLimitStore.get(key);
+    const active = entry && entry.resetTime > now ? entry : undefined;
 
-    if (!entry || entry.resetTime <= now) {
-      enforceStoreCap(now);
-      rateLimitStore.set(key, { count: 1, resetTime: now + windowMs });
-      next();
+    if (active && active.count >= maxRequests) {
+      next(tooManyRequests(res, active.resetTime, now));
       return;
     }
 
-    if (entry.count >= maxRequests) {
-      const retryAfter = Math.ceil((entry.resetTime - now) / 1000);
-      res.setHeader('Retry-After', String(retryAfter));
-      next(new AppError('RATE_LIMIT.EXCEEDED', 429, 'RATE_LIMIT_EXCEEDED', { retryAfter }));
-      return;
+    if (countFailuresOnly) {
+      res.once('finish', () => {
+        if (res.statusCode === FAILED_AUTH_STATUS) recordHit(key, windowMs, Date.now());
+      });
+    } else {
+      recordHit(key, windowMs, now);
     }
-
-    entry.count++;
     next();
   };
 }
 
-function clientIp(req: Request): string {
-  return req.ip || 'unknown';
-}
 
-/** Login attempts per IP (brute-force protection). Default 10 / 15 min. */
+/**
+ * FAILED login attempts per IP (backstop against password spraying; the
+ * per-account lockout is the primary control). Default 30 / 15 min, sized so a
+ * shared network of testers is not blocked. Successful logins are not counted.
+ */
 export const rateLimitLogin = createRateLimitMiddleware(
   () => getRateLimitConfig('LOGIN'),
-  (req) => `login:${clientIp(req)}`
+  (req) => `login:${getClientIp(req)}`,
+  { count: 'failures' }
 );
 
 /** Signups per IP. Default 5 / hour. */
 export const rateLimitSignup = createRateLimitMiddleware(
   () => getRateLimitConfig('SIGNUP'),
-  (req) => `signup:${clientIp(req)}`
+  (req) => `signup:${getClientIp(req)}`
 );
 
 /** Email verification attempts per IP. Default 10 / hour. */
 export const rateLimitVerifyEmail = createRateLimitMiddleware(
   () => getRateLimitConfig('VERIFY_EMAIL'),
-  (req) => `verify-email:${clientIp(req)}`
+  (req) => `verify-email:${getClientIp(req)}`
 );
 
 /** Resend-verification per target email. Default 5 / hour. */
@@ -173,5 +222,5 @@ export const rateLimitResendVerificationByIp = createRateLimitMiddleware(
     maxRequests: readPositiveInt('RATE_LIMIT_RESEND_VERIFICATION_IP_MAX', 20),
     windowMs: readPositiveInt('RATE_LIMIT_RESEND_VERIFICATION_IP_WINDOW_MS', HOUR_MS),
   }),
-  (req) => `resend-verification-ip:${clientIp(req)}`
+  (req) => `resend-verification-ip:${getClientIp(req)}`
 );

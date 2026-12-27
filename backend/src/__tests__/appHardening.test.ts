@@ -144,7 +144,6 @@ describe('auth rate limiting', () => {
     fetch(`${base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 
   it.each([
-    ['/api/auth/login', 'LOGIN'],
     ['/api/auth/signup', 'SIGNUP'],
     ['/api/auth/verify-email', 'VERIFY_EMAIL'],
   ])('%s should return 429 with the i18n error after the limit', async (path, name) => {
@@ -160,6 +159,56 @@ describe('auth rate limiting', () => {
       const json = (await res.json()) as { code: string; error: string };
       expect(json.code).toBe('RATE_LIMIT_EXCEEDED');
       expect(json.error).not.toBe('RATE_LIMIT.EXCEEDED'); // translated, not the raw key
+    });
+  });
+
+  describe('login (counts failed logins only)', () => {
+    const login = (base: string, headers: Record<string, string> = {}): Promise<Response> =>
+      fetch(`${base}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify({ email: 'nobody@example.com', password: 'Password1!' }),
+      });
+
+    const loadLoginApp = (env: Record<string, string | undefined> = {}): Express => {
+      const app = loadApp({ NODE_ENV: 'development', RATE_LIMIT_DISABLED: undefined, RATE_LIMIT_LOGIN_MAX: '2', ...env });
+      (prismaMock() as unknown as { user: { findUnique: jest.Mock } }).user.findUnique.mockResolvedValue(null);
+      jest.requireActual('../middlewares/rateLimitMiddleware').resetRateLimitStore();
+      return app;
+    };
+
+    it('should return a translated 429 with Retry-After and minutes after too many failed logins', async () => {
+      await withServer(loadLoginApp(), async (base) => {
+        expect((await login(base)).status).toBe(401);
+        expect((await login(base)).status).toBe(401);
+        const res = await login(base);
+        expect(res.status).toBe(429);
+        expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
+        const json = (await res.json()) as { code: string; error: string; details: { retryAfterMinutes: number } };
+        expect(json.code).toBe('RATE_LIMIT_EXCEEDED');
+        expect(json.details.retryAfterMinutes).toBe(15);
+        expect(json.error).toContain('15 minutes');
+      });
+    });
+
+    it('should translate the minutes message to French', async () => {
+      await withServer(loadLoginApp(), async (base) => {
+        await login(base);
+        await login(base);
+        const res = await login(base, { 'Accept-Language': 'fr' });
+        const { error } = (await res.json()) as { error: string };
+        expect(error).toContain('réessayer');
+        expect(error).toContain('15 minutes');
+      });
+    });
+
+    it('should not let a forged X-Forwarded-For or CF-Connecting-IP rotate the bucket when no proxy is trusted', async () => {
+      await withServer(loadLoginApp({ TRUST_PROXY: '0' }), async (base) => {
+        await login(base, { 'X-Forwarded-For': '198.51.100.1', 'CF-Connecting-IP': '198.51.100.1' });
+        await login(base, { 'X-Forwarded-For': '198.51.100.2', 'CF-Connecting-IP': '198.51.100.2' });
+        const res = await login(base, { 'X-Forwarded-For': '198.51.100.3', 'CF-Connecting-IP': '198.51.100.3' });
+        expect(res.status).toBe(429);
+      });
     });
   });
 
