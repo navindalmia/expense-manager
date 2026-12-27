@@ -8,6 +8,8 @@
  *   LOCKOUT_IT_DATABASE_URL=postgresql://admin:...@localhost:5432/expense_db?schema=public npx jest loginLockout.db
  */
 jest.unmock('../../lib/prisma');
+// lib/prisma builds its client at import time from DATABASE_URL, so point it at the disposable DB first.
+if (process.env.LOCKOUT_IT_DATABASE_URL) process.env.DATABASE_URL = process.env.LOCKOUT_IT_DATABASE_URL;
 
 import { PrismaClient } from '@prisma/client';
 import {
@@ -25,8 +27,6 @@ maybeDescribe('recordFailedLogin against real Postgres', () => {
 
   beforeAll(async () => {
     client = new PrismaClient({ datasources: { db: { url: url as string } } });
-    // lib/prisma reads DATABASE_URL; point it at the same disposable DB before first use
-    process.env.DATABASE_URL = url as string;
     const user = await client.user.create({ data: { name: 'lockout-it', email: `lockout-it-${Date.now()}@example.com` } });
     userId = user.id;
   });
