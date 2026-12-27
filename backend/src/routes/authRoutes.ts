@@ -6,6 +6,7 @@
 
 import { Router } from 'express';
 import * as authController from '../controllers/authController';
+import { clientIpDiagnostics } from '../middlewares/clientIpDiagnostics';
 import { authMiddleware } from '../middlewares/authMiddleware';
 import {
   rateLimitLogin,
@@ -22,14 +23,14 @@ const router = Router();
  * POST /api/auth/signup
  * Body: { email, password, name }
  */
-router.post('/signup', rateLimitSignup, authController.signup);
+router.post('/signup', clientIpDiagnostics, rateLimitSignup, authController.signup);
 
 /**
  * User login with email and password
  * POST /api/auth/login
  * Body: { email, password }
  */
-router.post('/login', rateLimitLogin, authController.login);
+router.post('/login', clientIpDiagnostics, rateLimitLogin, authController.login);
 
 /**
  * Get current authenticated user

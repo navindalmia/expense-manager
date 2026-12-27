@@ -49,6 +49,10 @@ Staging runs `migrate:deploy && seed && start`, the same as production, to rehea
 - The prerelease GitHub Release (`staging-YYYYMMDD-<sha7>`) and job summary use `node scripts/eas-release-notes.js --list <before> <head>`. Promotion PRs use `.github/PULL_REQUEST_TEMPLATE/promotion.md` (append `?template=promotion.md` to the compare URL).
 - The master-side release (`vYYYY.MM.DD-N` GitHub Release) from the plan's phase 4 is not implemented here.
 
+## Client-IP diagnostics (temporary)
+
+To see how the client IP reaches the app behind Cloudflare + Render (e.g. the IP login limiter not blocking): in Render, Environment, add `LOG_CLIENT_IP_DIAGNOSTICS=true` and restart. Each `POST /api/auth/login` and `/signup` then prints one `[CLIENT_IP_DIAG]` JSON line in Logs with `ip`, `ips`, `xForwardedFor`, `cfConnectingIp`, `xRealIp`, `trustProxy` and `remoteAddress` (header values cut at 200 chars; no bodies, emails, tokens or cookies). Compare `ip` with the real client address to pick the right `TRUST_PROXY` hop count. When done, delete the variable (or set it to anything but `true`) and restart. It is off by default and is not in `render.yaml`.
+
 ## Production deploy verification (`PROD_API_URL`)
 
 The `deploy-backend` job (push to `master`) now uses the same logic as staging
