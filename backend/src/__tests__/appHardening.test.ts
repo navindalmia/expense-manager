@@ -212,6 +212,55 @@ describe('auth rate limiting', () => {
     });
   });
 
+  describe('trusted proxy hops', () => {
+    const loginVia = async (base: string, xff: string, extra: Record<string, string> = {}): Promise<number> =>
+      (await fetch(`${base}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': xff, ...extra },
+        body: JSON.stringify({ email: 'nobody@example.com', password: 'Password1!' }),
+      })).status;
+
+    const loadHopsApp = (env: Record<string, string | undefined>): Express => {
+      const app = loadApp({ NODE_ENV: 'development', RATE_LIMIT_DISABLED: undefined, RATE_LIMIT_LOGIN_MAX: '2', ...env });
+      (prismaMock() as unknown as { user: { findUnique: jest.Mock } }).user.findUnique.mockResolvedValue(null);
+      jest.requireActual('../middlewares/rateLimitMiddleware').resetRateLimitStore();
+      return app;
+    };
+
+    it('should ignore client-prepended X-Forwarded-For entries when one proxy hop is trusted', async () => {
+      await withServer(loadHopsApp({ TRUST_PROXY: '1' }), async (base) => {
+        expect(await loginVia(base, '1.1.1.1, 198.51.100.50')).toBe(401);
+        expect(await loginVia(base, '2.2.2.2, 198.51.100.50')).toBe(401);
+        expect(await loginVia(base, '3.3.3.3, 198.51.100.50')).toBe(429);
+      });
+    });
+
+    it('should give different real clients behind the proxy separate buckets', async () => {
+      await withServer(loadHopsApp({ TRUST_PROXY: '1' }), async (base) => {
+        await loginVia(base, '198.51.100.50');
+        await loginVia(base, '198.51.100.50');
+        expect(await loginVia(base, '198.51.100.51')).toBe(401);
+      });
+    });
+
+    it('should ignore a forged CF-Connecting-IP unless CLIENT_IP_SOURCE opts in', async () => {
+      await withServer(loadHopsApp({ TRUST_PROXY: '1', CLIENT_IP_SOURCE: undefined }), async (base) => {
+        await loginVia(base, '198.51.100.50', { 'CF-Connecting-IP': '9.9.9.1' });
+        await loginVia(base, '198.51.100.50', { 'CF-Connecting-IP': '9.9.9.2' });
+        expect(await loginVia(base, '198.51.100.50', { 'CF-Connecting-IP': '9.9.9.3' })).toBe(429);
+      });
+    });
+
+    it('should key on CF-Connecting-IP when explicitly enabled', async () => {
+      await withServer(loadHopsApp({ TRUST_PROXY: '1', CLIENT_IP_SOURCE: 'cf-connecting-ip' }), async (base) => {
+        await loginVia(base, '198.51.100.50', { 'CF-Connecting-IP': '9.9.9.1' });
+        await loginVia(base, '198.51.100.50', { 'CF-Connecting-IP': '9.9.9.1' });
+        expect(await loginVia(base, '198.51.100.50', { 'CF-Connecting-IP': '9.9.9.1' })).toBe(429);
+        expect(await loginVia(base, '198.51.100.50', { 'CF-Connecting-IP': '9.9.9.2' })).toBe(401);
+      });
+    });
+  });
+
   it('should not throttle when RATE_LIMIT_DISABLED=true', async () => {
     const app = loadApp({ NODE_ENV: 'development', RATE_LIMIT_DISABLED: 'true', RATE_LIMIT_LOGIN_MAX: '1' });
     await withServer(app, async (base) => {

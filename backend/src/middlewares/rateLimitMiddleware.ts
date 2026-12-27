@@ -20,8 +20,8 @@
  *             logins from a shared network (office/NAT/testers) never lock
  *             anyone out. Successes deliberately do NOT clear the bucket: an
  *             attacker with one valid account could otherwise reset it between
- *             guesses. Requests already in flight when the budget runs out can
- *             overshoot it by their number; the per-account lockout
+ *             guesses. Requests in flight hold a slot until answered, so a
+ *             parallel burst is bounded by the budget too; the per-account lockout
  *             (loginLockoutService) is the primary brute-force control and this
  *             per-IP brake is the backstop against spraying many accounts.
  *
@@ -79,6 +79,7 @@ function ensureSweepTimer(): void {
 /** Test helper: empties the store. */
 export function resetRateLimitStore(): void {
   rateLimitStore.clear();
+  pendingStore.clear();
 }
 
 /** Test helper: number of tracked keys. */
@@ -141,6 +142,31 @@ function recordHit(key: string, windowMs: number, now: number): void {
   rateLimitStore.set(key, { count: 1, resetTime: now + windowMs });
 }
 
+/** Requests admitted but not yet answered, per key (failures mode only). */
+const pendingStore = new Map<string, number>();
+
+/**
+ * Failures mode: holds a slot for the request while it is in flight, so a
+ * parallel burst cannot all pass the gate before the first 401 is recorded.
+ * When the response ends, the slot is released and a 401 becomes a counted
+ * failure. A connection closed before the response finished is counted as a
+ * failure too (fail closed: the guess may have been evaluated).
+ */
+function reserveFailureSlot(key: string, windowMs: number, res: Response): void {
+  pendingStore.set(key, (pendingStore.get(key) ?? 0) + 1);
+  let settled = false;
+  const settle = (finished: boolean): void => {
+    if (settled) return;
+    settled = true;
+    const remaining = (pendingStore.get(key) ?? 1) - 1;
+    if (remaining > 0) pendingStore.set(key, remaining);
+    else pendingStore.delete(key);
+    if (!finished || res.statusCode === FAILED_AUTH_STATUS) recordHit(key, windowMs, Date.now());
+  };
+  res.once('finish', () => settle(true));
+  res.once('close', () => settle(false));
+}
+
 /**
  * Generic rate limiting middleware factory.
  * @param config Limit and window, or a function returning them (evaluated per request)
@@ -166,15 +192,18 @@ export function createRateLimitMiddleware(
     const entry = rateLimitStore.get(key);
     const active = entry && entry.resetTime > now ? entry : undefined;
 
-    if (active && active.count >= maxRequests) {
+    const inFlight = countFailuresOnly ? (pendingStore.get(key) ?? 0) : 0;
+    if (active && active.count + inFlight >= maxRequests) {
       next(tooManyRequests(res, active.resetTime, now));
+      return;
+    }
+    if (!active && inFlight >= maxRequests) {
+      next(tooManyRequests(res, now + windowMs, now));
       return;
     }
 
     if (countFailuresOnly) {
-      res.once('finish', () => {
-        if (res.statusCode === FAILED_AUTH_STATUS) recordHit(key, windowMs, Date.now());
-      });
+      reserveFailureSlot(key, windowMs, res);
     } else {
       recordHit(key, windowMs, now);
     }

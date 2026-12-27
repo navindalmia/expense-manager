@@ -11,7 +11,7 @@
  *    Too low => req.ip is a proxy address and every user shares one bucket.
  *    Too high => the client can pick its own address and rotate buckets.
  *    The real hop count for staging/prod is measured, not guessed (see
- *    docs/solutions and the LOG_CLIENT_IP_DIAGNOSTICS logging).
+ *    the client-IP diagnostic logging being added separately).
  *  - CLIENT_IP_SOURCE=cf-connecting-ip is an explicit opt-in to use the
  *    Cloudflare-set header instead. It is ONLY safe when the origin accepts
  *    traffic exclusively from Cloudflare; otherwise any client can forge it.

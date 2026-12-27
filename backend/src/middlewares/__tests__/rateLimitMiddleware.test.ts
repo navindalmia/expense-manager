@@ -211,17 +211,41 @@ describe('count: failures mode', () => {
     expect(attempt(m, 401, 'b')).toBeUndefined();
   });
 
-  it('should bound overshoot by the number of requests in flight when they fail concurrently', () => {
+  it('should admit at most maxRequests concurrent requests before any response (burst bound)', () => {
     const m = failuresMw();
-    const inflight = Array.from({ length: 5 }, () => {
+    const inflight = Array.from({ length: 50 }, () => {
       const res = Object.assign(new EventEmitter(), { statusCode: 401, setHeader: jest.fn() });
       const next = jest.fn();
       m({ ip: 'a' } as Request, res as unknown as Response, next as unknown as NextFunction);
       return { res, next };
     });
+    const admitted = inflight.filter(({ next }) => next.mock.calls[0][0] === undefined).length;
+    expect(admitted).toBe(2);
     inflight.forEach(({ res }) => res.emit('finish'));
-    expect(inflight.every(({ next }) => next.mock.calls[0][0] === undefined)).toBe(true);
-    expect(attempt(m, 401)).toBeInstanceOf(AppError);
+  });
+
+  it('should free the in-flight slot when a request ends without a 401', () => {
+    const m = failuresMw();
+    for (let i = 0; i < 20; i++) expect(attempt(m, 200)).toBeUndefined();
+  });
+
+  it('should count a request whose connection closes before the response finishes', () => {
+    const m = failuresMw();
+    for (let i = 0; i < 2; i++) {
+      const res = Object.assign(new EventEmitter(), { statusCode: 200, setHeader: jest.fn() });
+      m({ ip: 'a' } as Request, res as unknown as Response, jest.fn() as unknown as NextFunction);
+      res.emit('close');
+    }
+    expect(attempt(m, 200)).toBeInstanceOf(AppError);
+  });
+
+  it('should not double count when close follows finish', () => {
+    const m = failuresMw();
+    const res = Object.assign(new EventEmitter(), { statusCode: 401, setHeader: jest.fn() });
+    m({ ip: 'a' } as Request, res as unknown as Response, jest.fn() as unknown as NextFunction);
+    res.emit('finish');
+    res.emit('close');
+    expect(attempt(m, 200)).toBeUndefined();
   });
 
   it('should honour the store cap when many IPs fail', () => {
