@@ -13,7 +13,8 @@
     "ACCOUNT_LOCKED_other": "Trop de tentatives de connexion échouées. Votre compte est verrouillé. Veuillez réessayer dans {{count}} minutes."
   },
   "VALIDATION": {
-    "ERROR": "La validation a échoué. Veuillez vérifier vos données."
+    "ERROR": "La validation a échoué. Veuillez vérifier vos données.",
+    "NO_EMOJI": "Les emojis ne sont pas autorisés dans les noms."
   },
   "EXPENSE": {
     "SPLIT_SUM_MISMATCH": "La somme des montants ne correspond pas au total.",
@@ -34,7 +35,8 @@
     "NOT_FOUND": "Catégorie non trouvée.",
     "LABEL_REQUIRED": "Le libellé de la catégorie est requis.",
     "ALREADY_DISABLED": "La catégorie est déjà désactivée.",
-    "NOT_OWNER": "Vous ne pouvez désactiver qu'une catégorie que vous avez créée."
+    "NOT_OWNER": "Vous ne pouvez désactiver qu'une catégorie que vous avez créée.",
+    "CREATE_CONFLICT": "Impossible de créer la catégorie à cause d'une requête concurrente. Veuillez réessayer."
   },
   "THEME": {
     "NOT_FOUND": "Thème non trouvé.",

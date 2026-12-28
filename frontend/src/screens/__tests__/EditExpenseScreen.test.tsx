@@ -608,7 +608,7 @@ describe('EditExpenseScreen (EDIT mode)', () => {
       await user.click(getByTestId(container, 'edit-expense-category-create-submit-button'));
 
       await waitFor(() => {
-        expect(createCategory).toHaveBeenCalledWith('Entertainment');
+        expect(createCategory).toHaveBeenCalledWith('Entertainment', 1);
         expect(getByTestId(container, 'edit-expense-category-picker-button').textContent).toContain('Entertainment');
       });
     });

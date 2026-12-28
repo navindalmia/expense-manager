@@ -15,12 +15,28 @@ import { assertLabelVisible } from "./labelService";
 import { assertThemeVisible } from "./themeService";
 import { rankMatches } from "../lib/fuzzyMatch";
 import { suggestCategoryCode } from "../lib/categoryKeywordDictionary";
-import { assertGroupActive, assertGroupMember, assertExpenseAccess, expenseNotFound, isGroupMember, accessibleGroupWhere } from './groupGuards';
-import { assertCategoryUsable, usableCategoryWhere } from './categoryService';
+import { assertGroupActive, assertGroupMember, assertExpenseAccess, expenseNotFound, isGroupMember, accessibleGroupWhere, assertCallerInGroup } from './groupGuards';
+import { assertCategoryPickable, usableCategoryWhere, CATEGORY_PUBLIC_SELECT } from './categoryService';
 
 const SUGGESTION_LIMIT = 5;
 // Most recent expenses scanned for autocomplete, to bound memory per keystroke
 const SUGGESTION_CANDIDATE_CAP = 500;
+
+/** Relations returned with a single expense, shared by create, read and update. */
+const EXPENSE_DETAIL_INCLUDE = {
+  currency: { select: { id: true, code: true, label: true } },
+  paidBy: { select: SAFE_USER_SELECT },
+  category: { select: CATEGORY_PUBLIC_SELECT },
+  splitWith: { select: SAFE_USER_SELECT },
+} satisfies Prisma.ExpenseInclude;
+
+/** Narrowed category shape that may leave the server. */
+interface CategoryPublic {
+  id: number;
+  code: string;
+  label: string;
+  isActive: boolean;
+}
 
 /**
  * Prefill payload returned alongside each suggested match -- deliberately
@@ -31,7 +47,9 @@ export interface SimilarExpenseMatch {
   expenseId: number;
   title: string;
   amount: number;
-  categoryId: number;
+  /** Absent, with `category`, when the past expense's category has since been disabled. */
+  categoryId?: number;
+  category?: CategoryPublic;
   labelId?: number | null;
   themeId?: number | null;
   splitWithIds: number[];
@@ -47,15 +65,7 @@ export interface SimilarExpenseMatch {
  */
 export async function getGroupExpenses(groupId: number, userId: number) {
   try {
-    // Verify group exists and user is member or creator
-    const group = await prisma.group.findUnique({
-      where: { id: groupId },
-      include: { members: { select: { id: true } } },
-    });
-
-    assertGroupActive(group, groupId);
-
-    assertGroupMember(group, userId, groupId);
+    await assertCallerInGroup(userId, groupId);
 
     // Fetch expenses for this group only
     const expenses = await prisma.expense.findMany({
@@ -70,7 +80,7 @@ export async function getGroupExpenses(groupId: number, userId: number) {
         paidBy: {
           select: SAFE_USER_SELECT,
         },
-        category: true,
+        category: { select: CATEGORY_PUBLIC_SELECT },
         splitWith: {
           select: SAFE_USER_SELECT,
         },
@@ -87,7 +97,7 @@ export async function getGroupExpenses(groupId: number, userId: number) {
 }
 
 type ExpenseWithRelations = Prisma.ExpenseGetPayload<{
-  include: { paidBy: { select: typeof SAFE_USER_SELECT }; category: true; splitWith: { select: typeof SAFE_USER_SELECT } };
+  include: { paidBy: { select: typeof SAFE_USER_SELECT }; category: { select: typeof CATEGORY_PUBLIC_SELECT }; splitWith: { select: typeof SAFE_USER_SELECT } };
 }>;
 
 /**
@@ -100,7 +110,7 @@ export async function getAllExpenses(userId: number): Promise<ExpenseWithRelatio
     where: { group: accessibleGroupWhere(userId) },
     include: {
       paidBy: { select: SAFE_USER_SELECT },
-      category: true,
+      category: { select: CATEGORY_PUBLIC_SELECT },
       splitWith: { select: SAFE_USER_SELECT },
     },
   });
@@ -194,20 +204,8 @@ export async function createExpense(data: {
       );
     }
 
-    // Look up category to verify it exists
-    const categoryRecord = await prisma.category.findUnique({
-      where: { id: categoryId },
-    });
-
-    if (!categoryRecord) {
-      throw new AppError(
-        'Category not found',
-        404,
-        'CATEGORY_NOT_FOUND',
-        { categoryId }
-      );
-    }
-    assertCategoryUsable(categoryRecord, requesterId);
+    // Disabled or out-of-group categories are rejected (404, same as missing)
+    await assertCategoryPickable(requesterId, groupId, categoryId);
 
     // Look up currency by code to get ID
     const currencyRecord = await prisma.currency.findUnique({
@@ -258,12 +256,7 @@ export async function createExpense(data: {
 
     const expense = await prisma.expense.create({
       data: expenseData,
-      include: {
-        currency: { select: { id: true, code: true, label: true } },
-        paidBy: { select: SAFE_USER_SELECT },
-        category: true,
-        splitWith: { select: SAFE_USER_SELECT },
-      },
+      include: EXPENSE_DETAIL_INCLUDE,
     });
 
     // Best-effort audit write (KTD10) -- only when R8's suggestion flow
@@ -374,10 +367,7 @@ export async function getExpenseById(expenseId: number, userId: number) {
         group: {
           select: { id: true, isActive: true, members: { select: { id: true } }, createdById: true },
         },
-        currency: { select: { id: true, code: true, label: true } },
-        paidBy: { select: SAFE_USER_SELECT },
-        category: true,
-        splitWith: { select: SAFE_USER_SELECT },
+        ...EXPENSE_DETAIL_INCLUDE,
       },
     });
 
@@ -473,20 +463,10 @@ export async function updateExpense(
 
     const finalAmount = amount ?? expense.amount;
 
-    // Validate category if provided
-    // Categories can be per-user: the edit form resubmits the existing one on
-    // every save (possibly by another member), so only validate on change.
-    if (categoryId !== undefined) {
-      const categoryRecord = await prisma.category.findUnique({
-        where: { id: categoryId },
-      });
-
-      if (!categoryRecord) {
-        throw new AppError('Category not found', 404, 'CATEGORY_NOT_FOUND', { categoryId });
-      }
-      if (categoryId !== expense.categoryId) {
-        assertCategoryUsable(categoryRecord, userId);
-      }
+    // Categories can be another member's or since disabled: the edit form resubmits
+    // the existing one on every save, so only a changed category is validated.
+    if (categoryId !== undefined && categoryId !== expense.categoryId) {
+      await assertCategoryPickable(userId, expense.group.id, categoryId);
     }
 
     // Newly-added split participants must belong to the group; members already
@@ -586,12 +566,7 @@ export async function updateExpense(
     return prisma.expense.update({
       where: { id: expenseId },
       data: updateData,
-      include: {
-        currency: { select: { id: true, code: true, label: true } },
-        paidBy: { select: SAFE_USER_SELECT },
-        category: true,
-        splitWith: { select: SAFE_USER_SELECT },
-      },
+      include: EXPENSE_DETAIL_INCLUDE,
     });
   } catch (error) {
     if (error instanceof AppError) {
@@ -681,6 +656,7 @@ export async function findSimilarExpenses(
         title: true,
         amount: true,
         categoryId: true,
+        category: { select: CATEGORY_PUBLIC_SELECT },
         labelId: true,
         themeId: true,
         expenseDate: true,
@@ -701,7 +677,7 @@ export async function findSimilarExpenses(
       expenseId: item.id,
       title: item.title,
       amount: item.amount,
-      categoryId: item.categoryId,
+      ...(item.category.isActive ? { categoryId: item.categoryId, category: item.category } : {}),
       labelId: item.labelId,
       themeId: item.themeId,
       splitWithIds: item.splitWith.map((member: { id: number }) => member.id),
@@ -723,6 +699,7 @@ export interface CategorySuggestion {
   categoryId: number;
   code: string;
   source?: 'history' | 'keyword';
+  category: CategoryPublic;
 }
 
 /**
@@ -734,38 +711,40 @@ async function suggestCategoryFromHistory(
   userId: number,
   matches: SimilarExpenseMatch[]
 ): Promise<CategorySuggestion | null> {
-  if (matches.length === 0) {
+  const matchedIds = matches.flatMap((m) => (m.categoryId === undefined ? [] : [m.categoryId]));
+  if (matchedIds.length === 0) {
     return null;
   }
 
   const selectable = await prisma.category.findMany({
     where: {
-      id: { in: matches.map((m) => m.categoryId) },
+      id: { in: matchedIds },
       isActive: true,
       ...usableCategoryWhere(userId),
     },
+    select: CATEGORY_PUBLIC_SELECT,
   });
   const selectableById = new Map(selectable.map((c) => [c.id, c]));
 
   const counts = new Map<number, number>();
-  for (const match of matches) {
-    if (selectableById.has(match.categoryId)) {
-      counts.set(match.categoryId, (counts.get(match.categoryId) ?? 0) + 1);
+  for (const id of matchedIds) {
+    if (selectableById.has(id)) {
+      counts.set(id, (counts.get(id) ?? 0) + 1);
     }
   }
 
   let bestId: number | null = null;
   let bestCount = 0;
-  for (const match of matches) {
-    const count = counts.get(match.categoryId) ?? 0;
+  for (const id of matchedIds) {
+    const count = counts.get(id) ?? 0;
     if (count > bestCount) {
-      bestId = match.categoryId;
+      bestId = id;
       bestCount = count;
     }
   }
 
   const best = bestId === null ? undefined : selectableById.get(bestId);
-  return best ? { categoryId: best.id, code: best.code, source: 'history' } : null;
+  return best ? { categoryId: best.id, code: best.code, source: 'history', category: best } : null;
 }
 
 /**
@@ -797,9 +776,10 @@ export async function suggestCategoryForTitle(
 
     const category = await prisma.category.findFirst({
       where: { code, isActive: true, OR: [{ userId: null }, { userId }] },
+      select: CATEGORY_PUBLIC_SELECT,
     });
 
-    return category ? { categoryId: category.id, code: category.code, source: 'keyword' } : null;
+    return category ? { categoryId: category.id, code: category.code, source: 'keyword', category } : null;
   } catch (error) {
     if (error instanceof AppError) {
       throw error;

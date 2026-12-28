@@ -3,6 +3,7 @@ import { Request, Response, NextFunction } from "express";
 import { ZodError } from "zod";
 import { AppError } from "../errors/AppError";
 import i18next from "../utils/i18n";
+import { NO_EMOJI_KEY } from "../schemas/nameRules";
 
 /** Whole minutes to wait, when the error carries them (drives the plural-aware "try again in N minutes"). */
 function retryAfterMinutes(details: unknown): number | undefined {
@@ -39,8 +40,9 @@ export function errorHandler(err: any, req: Request, res: Response, next: NextFu
 
   // Request validation failures are client errors, not server faults
   if (err instanceof ZodError) {
+    const specific = err.issues.find((issue) => issue.message === NO_EMOJI_KEY);
     return res.status(400).json({
-      error: i18next.t("VALIDATION.ERROR", { lng: lang }),
+      error: i18next.t(specific ? NO_EMOJI_KEY : "VALIDATION.ERROR", { lng: lang }),
       code: "VALIDATION_ERROR",
       details: { fields: err.issues }
     });
