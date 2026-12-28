@@ -3,8 +3,8 @@ appId: com.navindalmia.expensemanager
 # Issue #214 (PR #222), no screenshot: typing a built-in category name (" food ") yields the
 # built-in Food with no second row in the picker, and the category, theme and label name
 # inputs (create and rename) drop emojis, show a hint and save without them.
-# The keyboard is closed after each emoji entry: locally the sheet was sometimes left off screen
-# behind the keyboard after typing. Whether closing it cures that is NOT yet verified.
+# Enter closes the keyboard after each emoji entry (no name input submits on Enter). Not
+# hideKeyboard: on Android that presses Back, which can close the sheet itself.
 # Uses its own throwaway user (shared/typed-names-setup.js), so nothing it creates appears on
 # another flow's screens. Named to sort last, so existing shard assignments do not move.
 - runScript: ../shared/typed-names-setup.js
@@ -71,7 +71,7 @@ appId: com.navindalmia.expensemanager
 - assertVisible:
     id: "edit-expense-category-create-input"
 - inputText: "Padelcategory🎾"
-- hideKeyboard
+- pressKey: Enter
 - assertVisible:
     id: "edit-expense-category-create-input-emoji-hint"
 - assertVisible: "Padelcategory"
@@ -93,7 +93,7 @@ appId: com.navindalmia.expensemanager
 - assertVisible:
     id: "edit-expense-label-create-input"
 - inputText: "Padellabel🎾"
-- hideKeyboard
+- pressKey: Enter
 - assertVisible:
     id: "edit-expense-label-create-input-emoji-hint"
 - assertVisible: "Padellabel"
@@ -115,7 +115,7 @@ appId: com.navindalmia.expensemanager
 - assertVisible:
     id: "edit-expense-theme-create-input"
 - inputText: "Padeltheme🎾"
-- hideKeyboard
+- pressKey: Enter
 - assertVisible:
     id: "edit-expense-theme-create-input-emoji-hint"
 - assertVisible: "Padeltheme"
@@ -139,7 +139,7 @@ appId: com.navindalmia.expensemanager
     id: "manage-labels-edit-.*"
 - eraseText: 30
 - inputText: "Renamedlabel🎾"
-- hideKeyboard
+- pressKey: Enter
 - assertVisible:
     id: "manage-labels-rename-input-emoji-hint"
 - tapOn:
@@ -156,7 +156,7 @@ appId: com.navindalmia.expensemanager
     id: "manage-themes-edit-.*"
 - eraseText: 30
 - inputText: "Renamedtheme🎾"
-- hideKeyboard
+- pressKey: Enter
 - assertVisible:
     id: "manage-themes-rename-input-emoji-hint"
 - tapOn:
