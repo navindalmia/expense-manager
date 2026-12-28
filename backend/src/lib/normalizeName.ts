@@ -14,6 +14,14 @@ export function stripInvisible(value: string): string {
   return value.replace(INVISIBLE_CHARS, '');
 }
 
+/** ZWNJ, ZWJ and tag characters shape emoji sequences, flags and Persian/Indic text. */
+const MEANINGFUL_INVISIBLE = /[\u200C\u200D\u{E0020}-\u{E007F}]/u;
+
+/** For values that are stored; comparison keys use stripInvisible, which keeps nothing. */
+export function stripInvisibleForStorage(value: string): string {
+  return value.replace(INVISIBLE_CHARS, (char) => (MEANINGFUL_INVISIBLE.test(char) ? char : ''));
+}
+
 export function normalizeName(name: string): string {
   return stripInvisible(name).normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
 }

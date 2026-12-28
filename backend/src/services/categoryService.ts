@@ -12,7 +12,7 @@ import { Prisma } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { AppError } from '../errors/AppError';
 import { findOrReactivate } from '../lib/masterDataLookup';
-import { normalizeName, stripInvisible } from '../lib/normalizeName';
+import { normalizeName, stripInvisibleForStorage } from '../lib/normalizeName';
 import { assertGroupActive, assertGroupMember } from './groupGuards';
 
 /** Fields of a category row that may leave the server (never another member's userId, KTD4). */
@@ -225,7 +225,7 @@ export async function createCategory(userId: number, label: string, groupId?: nu
     reactivate: (id) =>
       prisma.category.update({ where: { id }, data: { isActive: true }, select: CATEGORY_ROW_SELECT }),
     create: async () => {
-      const inserted = await insertCategory(userId, stripInvisible(label).trim(), findActiveVisible);
+      const inserted = await insertCategory(userId, stripInvisibleForStorage(label).trim(), findActiveVisible);
       created = inserted.created;
       return inserted.row;
     },

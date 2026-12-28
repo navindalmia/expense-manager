@@ -4,8 +4,8 @@
  * - displayCategories: used to render the selected label. Always contains the
  *   expense's own category, even when it is disabled or another member's.
  * - pickerCategories: what the user may choose. A category not in the fetched
- *   set is offered only while it is active, and never as a second row for a
- *   name already listed.
+ *   set is offered only while it is active. If its name is already listed, it
+ *   takes that row's place: the name shows once and the selection keeps its id.
  * - retained: categories the user picked or was suggested, plus every list
  *   fetched earlier. They stay resolvable for the label even after a refresh
  *   drops them or name de-dup hides them, but are never offered as picks.
@@ -41,9 +41,13 @@ export function buildCategoryOptions(
 
   if (current && !displayCategories.some((c) => c.id === current.id)) {
     displayCategories.push(current);
-    const nameListed = pickerCategories.some((c) => nameKey(c.label) === nameKey(current.label));
-    if (current.isActive !== false && !nameListed) {
-      pickerCategories.push(current);
+    if (current.isActive !== false) {
+      const twin = pickerCategories.findIndex((c) => nameKey(c.label) === nameKey(current.label));
+      if (twin === -1) {
+        pickerCategories.push(current);
+      } else {
+        pickerCategories[twin] = current;
+      }
     }
   }
 

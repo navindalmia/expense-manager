@@ -5,7 +5,7 @@
  */
 
 import { z } from 'zod';
-import { stripInvisible } from '../lib/normalizeName';
+import { normalizeName, stripInvisibleForStorage } from '../lib/normalizeName';
 
 // Query-string values arrive as strings, so the query schema coerces; the JSON body
 // must carry a real positive integer (no coercion of booleans or arrays).
@@ -15,14 +15,16 @@ const bodyGroupIdSchema = z.number().int().positive();
 export const createCategorySchema = z.object({
   label: z
     .string()
-    // Strip invisible characters before trim/min so an invisible-only label is "empty".
-    .transform(stripInvisible)
+    // Strip invisible characters before trim/min so they do not count towards either.
+    .transform(stripInvisibleForStorage)
     .pipe(
       z
         .string()
         .trim()
         .min(1, 'Category label is required')
         .max(50, 'Category label must be less than 50 characters')
+        // The kept joiners and tags alone would otherwise pass as a label.
+        .refine((label) => normalizeName(label) !== '', 'Category label is required')
     ),
   groupId: bodyGroupIdSchema.optional(),
 });

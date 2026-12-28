@@ -25,11 +25,11 @@ describe('buildCategoryOptions', () => {
     expect(pickerCategories.map((c) => c.id)).toEqual([1, 20]);
   });
 
-  it('should not offer a second row for a name already in the list', () => {
+  it('should list a shared name once, with the current row in place of the twin', () => {
     const twin = { id: 31, code: 'CUSTOM_PADEL_2', label: ' padel ' };
     const { pickerCategories, displayCategories } = buildCategoryOptions([food, padel], [], twin);
 
-    expect(pickerCategories.map((c) => c.id)).toEqual([1, 20]);
+    expect(pickerCategories.map((c) => c.id)).toEqual([1, 31]);
     expect(displayCategories.find((c) => c.id === 31)).toBeDefined();
   });
 

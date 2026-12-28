@@ -16,7 +16,7 @@ import { useAuth } from '../context/AuthContext';
 import { updateExpense, createExpense, deleteExpense, suggestExpenses, type SuggestedExpenseMatch } from '../services/expenseService';
 import { createCategory, getCategories, type Category } from '../services/categoryService';
 import { getCategoryLoadStrings } from '../i18n/categoryLoadStrings';
-import { buildCategoryOptions } from './EditExpenseScreen/utils/categoryOptions';
+import { buildCategoryOptions, nameKey } from './EditExpenseScreen/utils/categoryOptions';
 import { createLabel } from '../services/labelService';
 import { createTheme } from '../services/themeService';
 import { useExpenseData, useExpenseForm, useSplitCalculator, DatePickerModal, SplitMembersInput } from './EditExpenseScreen/index';
@@ -113,7 +113,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
     expense?.category,
     [...pickedCategories, ...fetchedCategories]
   );
-  // Used for the default-to-Other lookup (built-ins are always in the picker set)
+  // Used for the default-to-Other lookup
   const categories = pickerCategories;
   const labels = [...fetchedLabels, ...extraLabels];
   const themes = [...fetchedThemes, ...extraThemes];
@@ -291,7 +291,9 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
   // field is never blank/blocking; users can still change it via the picker.
   useEffect(() => {
     if (isCreateMode && !formState.category && categories.length > 0) {
-      const otherCategory = categories.find(c => c.code === 'OTHER');
+      // Name de-dup can hide the built-in behind the user's own "Other".
+      const otherCategory =
+        categories.find(c => c.code === 'OTHER') ?? categories.find(c => nameKey(c.label) === 'other');
       if (otherCategory) {
         updateField('category', otherCategory.id);
       }
@@ -546,6 +548,11 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
           onCreateNew={async (name) => {
             cancelPendingSuggestion();
             categoryTouchedRef.current = true;
+            // Retyping the current category's name must not move the expense to a twin row.
+            const current = expense?.category;
+            if (current && current.isActive !== false && nameKey(current.label) === nameKey(name)) {
+              return { id: current.id, name: current.label };
+            }
             const created = await createCategory(name, groupId);
             setExtraCategories(prev => [...prev, created]);
             retainCategory(created);
