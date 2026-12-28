@@ -14,7 +14,7 @@
 
 import type { Category } from '../../../services/categoryService';
 
-export interface CategoryOptions {
+interface CategoryOptions {
   displayCategories: Category[];
   pickerCategories: Category[];
 }

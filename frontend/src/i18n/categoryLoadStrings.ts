@@ -4,7 +4,7 @@
  */
 import { isFrenchLocale } from './resolveLocale';
 
-export interface CategoryLoadStrings {
+interface CategoryLoadStrings {
   loadFailed: string;
   retry: string;
 }

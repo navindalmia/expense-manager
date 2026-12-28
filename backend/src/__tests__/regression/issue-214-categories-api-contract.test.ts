@@ -9,6 +9,7 @@ import * as categoryController from '../../controllers/categoryController';
 import * as categoryService from '../../services/categoryService';
 import { createCategorySchema, listCategoriesQuerySchema } from '../../schemas/categorySchema';
 import prisma from '../../lib/prisma';
+import { mockCategoryPick } from '../helpers/categoryPickFake';
 import express from 'express';
 import type { AddressInfo } from 'net';
 import i18next from '../../utils/i18n';
@@ -99,19 +100,22 @@ describe('issue #214: categories API contract', () => {
     expect(prisma.group.findUnique).not.toHaveBeenCalled();
   });
 
-  it('should prefer own over built-in and keep the first row on a same-precedence tie', async () => {
+  it('should prefer own over built-in and keep the lowest id on a same-precedence tie', async () => {
+    (prisma.group.findUnique as jest.Mock).mockResolvedValue({
+      id: 7, isActive: true, createdById: USER_ID, members: [],
+    });
     (prisma.category.findMany as jest.Mock).mockResolvedValue([
       row(1, 'Food', null),
       row(2, 'food', USER_ID),
       row(3, 'Gym', 5),
       row(4, 'gym ', 6),
     ]);
-    const result = await categoryService.listCategories(USER_ID);
+    const result = await categoryService.listCategories(USER_ID, 7);
     expect(result.map((c) => c.id)).toEqual([2, 3]);
   });
 
   it('should answer 404 CATEGORY.NOT_FOUND when creating an expense with a disabled category', async () => {
-    (prisma.category.findUnique as jest.Mock).mockResolvedValue({ id: 5, userId: USER_ID, isActive: false });
+    mockCategoryPick([{ id: 5, userId: USER_ID, isActive: false }]);
     await expect(categoryService.assertCategoryPickable(USER_ID, 7, 5)).rejects.toMatchObject({
       statusCode: 404,
       message: 'CATEGORY.NOT_FOUND',

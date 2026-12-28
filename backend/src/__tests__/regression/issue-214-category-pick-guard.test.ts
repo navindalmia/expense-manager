@@ -7,6 +7,7 @@
  */
 import * as expenseService from '../../services/expenseService';
 import prisma from '../../lib/prisma';
+import { mockCategoryPick } from '../helpers/categoryPickFake';
 
 jest.mock('../../lib/prisma');
 jest.mock('../../utils/cleanData', () => ({ cleanData: (data: unknown) => data }));
@@ -54,12 +55,9 @@ describe('issue #214: category pick guard', () => {
     jest.clearAllMocks();
     (prisma.group.findUnique as jest.Mock).mockResolvedValue(group);
     (prisma.currency.findUnique as jest.Mock).mockResolvedValue({ id: 1, code: 'GBP', label: 'GBP' });
-    (prisma.category.findUnique as jest.Mock).mockImplementation(({ where }: { where: { id: number } }) =>
-      Promise.resolve(categories[where.id] ?? null)
-    );
-    (prisma.expense.findFirst as jest.Mock).mockImplementation(
-      ({ where }: { where: { groupId: number; categoryId: number } }) =>
-        Promise.resolve(where.groupId === GROUP_ID && usedInGroup.has(where.categoryId) ? { id: 99 } : null)
+    mockCategoryPick(
+      Object.values(categories),
+      [...usedInGroup].map((categoryId) => ({ groupId: GROUP_ID, categoryId }))
     );
     (prisma.expense.create as jest.Mock).mockResolvedValue({ id: 1 });
     (prisma.expense.update as jest.Mock).mockResolvedValue({ id: 1 });
@@ -110,6 +108,6 @@ describe('issue #214: category pick guard', () => {
   it('should save an update that resubmits the unchanged (foreign, disabled) category without validating it', async () => {
     await expenseService.updateExpense(1, MEMBER_ID, { categoryId: EXISTING_FOREIGN_DISABLED_ID, title: 'Renamed' });
     expect(prisma.expense.update).toHaveBeenCalled();
-    expect(prisma.category.findUnique).not.toHaveBeenCalled();
+    expect(prisma.category.findFirst).not.toHaveBeenCalled();
   });
 });

@@ -15,15 +15,23 @@ import { assertLabelVisible } from "./labelService";
 import { assertThemeVisible } from "./themeService";
 import { rankMatches } from "../lib/fuzzyMatch";
 import { suggestCategoryCode } from "../lib/categoryKeywordDictionary";
-import { assertGroupActive, assertGroupMember, assertExpenseAccess, expenseNotFound, isGroupMember, accessibleGroupWhere } from './groupGuards';
+import { assertGroupActive, assertGroupMember, assertExpenseAccess, expenseNotFound, isGroupMember, accessibleGroupWhere, assertCallerInGroup } from './groupGuards';
 import { assertCategoryPickable, usableCategoryWhere, CATEGORY_PUBLIC_SELECT } from './categoryService';
 
 const SUGGESTION_LIMIT = 5;
 // Most recent expenses scanned for autocomplete, to bound memory per keystroke
 const SUGGESTION_CANDIDATE_CAP = 500;
 
+/** Relations returned with a single expense, shared by create, read and update. */
+const EXPENSE_DETAIL_INCLUDE = {
+  currency: { select: { id: true, code: true, label: true } },
+  paidBy: { select: SAFE_USER_SELECT },
+  category: { select: CATEGORY_PUBLIC_SELECT },
+  splitWith: { select: SAFE_USER_SELECT },
+} satisfies Prisma.ExpenseInclude;
+
 /** Narrowed category shape that may leave the server. */
-export interface CategoryPublic {
+interface CategoryPublic {
   id: number;
   code: string;
   label: string;
@@ -57,15 +65,7 @@ export interface SimilarExpenseMatch {
  */
 export async function getGroupExpenses(groupId: number, userId: number) {
   try {
-    // Verify group exists and user is member or creator
-    const group = await prisma.group.findUnique({
-      where: { id: groupId },
-      include: { members: { select: { id: true } } },
-    });
-
-    assertGroupActive(group, groupId);
-
-    assertGroupMember(group, userId, groupId);
+    await assertCallerInGroup(userId, groupId);
 
     // Fetch expenses for this group only
     const expenses = await prisma.expense.findMany({
@@ -256,12 +256,7 @@ export async function createExpense(data: {
 
     const expense = await prisma.expense.create({
       data: expenseData,
-      include: {
-        currency: { select: { id: true, code: true, label: true } },
-        paidBy: { select: SAFE_USER_SELECT },
-        category: { select: CATEGORY_PUBLIC_SELECT },
-        splitWith: { select: SAFE_USER_SELECT },
-      },
+      include: EXPENSE_DETAIL_INCLUDE,
     });
 
     // Best-effort audit write (KTD10) -- only when R8's suggestion flow
@@ -372,10 +367,7 @@ export async function getExpenseById(expenseId: number, userId: number) {
         group: {
           select: { id: true, isActive: true, members: { select: { id: true } }, createdById: true },
         },
-        currency: { select: { id: true, code: true, label: true } },
-        paidBy: { select: SAFE_USER_SELECT },
-        category: { select: CATEGORY_PUBLIC_SELECT },
-        splitWith: { select: SAFE_USER_SELECT },
+        ...EXPENSE_DETAIL_INCLUDE,
       },
     });
 
@@ -574,12 +566,7 @@ export async function updateExpense(
     return prisma.expense.update({
       where: { id: expenseId },
       data: updateData,
-      include: {
-        currency: { select: { id: true, code: true, label: true } },
-        paidBy: { select: SAFE_USER_SELECT },
-        category: { select: CATEGORY_PUBLIC_SELECT },
-        splitWith: { select: SAFE_USER_SELECT },
-      },
+      include: EXPENSE_DETAIL_INCLUDE,
     });
   } catch (error) {
     if (error instanceof AppError) {

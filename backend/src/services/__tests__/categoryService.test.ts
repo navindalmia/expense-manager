@@ -11,6 +11,7 @@
 
 import * as categoryService from '../categoryService';
 import prisma from '../../lib/prisma';
+import { mockCategoryPick } from '../../__tests__/helpers/categoryPickFake';
 import { AppError } from '../../errors/AppError';
 import { Prisma } from '@prisma/client';
 
@@ -230,6 +231,24 @@ describe('CategoryService', () => {
       );
       expect(prisma.category.create).not.toHaveBeenCalled();
       expect(result).toMatchObject({ id: 40, isActive: true, isOwn: true });
+      expect(prisma.category.findMany).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ where: { userId: OWNER_ID, isActive: false } })
+      );
+    });
+
+    it('does not reactivate a disabled category with a different name', async () => {
+      (prisma.category.findMany as jest.Mock).mockImplementation(({ where }: { where: { isActive: boolean } }) =>
+        Promise.resolve(
+          where.isActive ? [] : [{ id: 40, code: 'CUSTOM_PADEL', label: 'Padel', userId: OWNER_ID, isActive: false }]
+        )
+      );
+      (prisma.category.create as jest.Mock).mockResolvedValue(created);
+
+      await categoryService.createCategory(OWNER_ID, 'Book Club');
+
+      expect(prisma.category.update).not.toHaveBeenCalled();
+      expect(prisma.category.create).toHaveBeenCalledTimes(1);
     });
 
     it('matches labels containing % or _ literally (no wildcard)', async () => {
@@ -253,10 +272,11 @@ describe('CategoryService', () => {
   });
 
   describe('assertCategoryPickable', () => {
-    it('allows a built-in and the caller\'s own active category without a usage lookup', async () => {
-      (prisma.category.findUnique as jest.Mock)
-        .mockResolvedValueOnce({ id: 1, userId: null, isActive: true })
-        .mockResolvedValueOnce({ id: 2, userId: OWNER_ID, isActive: true });
+    it('allows a built-in and the caller\'s own active category with a single lookup', async () => {
+      mockCategoryPick([
+        { id: 1, userId: null, isActive: true },
+        { id: 2, userId: OWNER_ID, isActive: true },
+      ]);
 
       await expect(categoryService.assertCategoryPickable(OWNER_ID, GROUP_ID, 1)).resolves.toBeUndefined();
       await expect(categoryService.assertCategoryPickable(OWNER_ID, GROUP_ID, 2)).resolves.toBeUndefined();
@@ -264,24 +284,26 @@ describe('CategoryService', () => {
     });
 
     it('allows another member\'s category when an expense in the group uses it', async () => {
-      (prisma.category.findUnique as jest.Mock).mockResolvedValue({ id: 3, userId: OTHER_USER_ID, isActive: true });
-      (prisma.expense.findFirst as jest.Mock).mockResolvedValue({ id: 5 });
+      mockCategoryPick([{ id: 3, userId: OTHER_USER_ID, isActive: true }], [{ groupId: GROUP_ID, categoryId: 3 }]);
 
       await expect(categoryService.assertCategoryPickable(OWNER_ID, GROUP_ID, 3)).resolves.toBeUndefined();
-      expect(prisma.expense.findFirst).toHaveBeenCalledWith({
-        where: { groupId: GROUP_ID, categoryId: 3 },
+      expect(prisma.category.findFirst).toHaveBeenCalledWith({
+        where: {
+          id: 3,
+          isActive: true,
+          OR: [{ userId: null }, { userId: OWNER_ID }, { expenses: { some: { groupId: GROUP_ID } } }],
+        },
         select: { id: true },
       });
     });
 
     it.each([
-      ['missing', null, null],
-      ['disabled own', { id: 4, userId: OWNER_ID, isActive: false }, null],
-      ['disabled built-in', { id: 4, userId: null, isActive: false }, null],
-      ['foreign and unused in the group', { id: 4, userId: OTHER_USER_ID, isActive: true }, null],
-    ])('throws the same CATEGORY.NOT_FOUND 404 for %s', async (_name, categoryRow, usage) => {
-      (prisma.category.findUnique as jest.Mock).mockResolvedValue(categoryRow);
-      (prisma.expense.findFirst as jest.Mock).mockResolvedValue(usage);
+      ['missing', []],
+      ['disabled own', [{ id: 4, userId: OWNER_ID, isActive: false }]],
+      ['disabled built-in', [{ id: 4, userId: null, isActive: false }]],
+      ['foreign and unused in the group', [{ id: 4, userId: OTHER_USER_ID, isActive: true }]],
+    ])('throws the same CATEGORY.NOT_FOUND 404 for %s', async (_name, rows) => {
+      mockCategoryPick(rows);
 
       await expect(categoryService.assertCategoryPickable(OWNER_ID, GROUP_ID, 4)).rejects.toMatchObject({
         statusCode: 404,

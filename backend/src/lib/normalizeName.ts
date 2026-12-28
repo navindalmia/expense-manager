@@ -8,9 +8,9 @@
  * Format/invisible characters (zero-width space/joiners, word joiner, BOM, Mongolian
  * vowel separator, any \p{Cf}) survive trim(). Keep identical to the frontend nameKey.
  */
-export const INVISIBLE_CHARS = /[\p{Cf}᠎​-‍⁠﻿]/gu;
+export const INVISIBLE_CHARS = /[\p{Cf}\u180E\u200B-\u200D\u2060\uFEFF]/gu;
 
-export function stripInvisible(value: string): string {
+function stripInvisible(value: string): string {
   return value.replace(INVISIBLE_CHARS, '');
 }
 
@@ -19,7 +19,9 @@ const MEANINGFUL_INVISIBLE = /[\u200C\u200D\u{E0020}-\u{E007F}]/u;
 
 /** For values that are stored; comparison keys use stripInvisible, which keeps nothing. */
 export function stripInvisibleForStorage(value: string): string {
-  return value.replace(INVISIBLE_CHARS, (char) => (MEANINGFUL_INVISIBLE.test(char) ? char : ''));
+  return value
+    .replace(INVISIBLE_CHARS, (char) => (MEANINGFUL_INVISIBLE.test(char) ? char : ''))
+    .normalize('NFC');
 }
 
 export function normalizeName(name: string): string {

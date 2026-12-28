@@ -11,6 +11,7 @@ import { Request, Response } from 'express';
 import * as expenseService from '../../services/expenseService';
 import { getExpenses } from '../../controllers/expenseController';
 import prisma from '../../lib/prisma';
+import { mockCategoryPick } from '../helpers/categoryPickFake';
 import { AppError } from '../../errors/AppError';
 import { accessibleGroupWhere } from '../../services/groupGuards';
 import expenseRoutes from '../../routes/expenseRoutes';
@@ -51,7 +52,7 @@ describe('issue #153: expense access is scoped to the caller', () => {
       splitWith: [],
       group,
     });
-    (prisma.category.findUnique as jest.Mock).mockResolvedValue({ id: 5, userId: ALICE, isActive: true });
+    mockCategoryPick([{ id: 5, userId: ALICE, isActive: true }]);
     (prisma.currency.findUnique as jest.Mock).mockResolvedValue({ id: 1, code: 'GBP' });
   });
 
@@ -100,12 +101,12 @@ describe('issue #153: expense access is scoped to the caller', () => {
   });
 
   it("should refuse another user's custom category on update", async () => {
-    (prisma.category.findUnique as jest.Mock).mockResolvedValue({ id: 5, userId: MALLORY, isActive: true });
+    mockCategoryPick([{ id: 5, userId: MALLORY, isActive: true }]);
     expect(await statusOf(expenseService.updateExpense(10, ALICE, { categoryId: 5 }))).toBe(404);
   });
 
   it("should refuse another user's custom category on create", async () => {
-    (prisma.category.findUnique as jest.Mock).mockResolvedValue({ id: 5, userId: MALLORY, isActive: true });
+    mockCategoryPick([{ id: 5, userId: MALLORY, isActive: true }]);
     const status = await statusOf(
       expenseService.createExpense({
         title: 't', amount: 5, groupId: 1, paidById: ALICE, categoryId: 5, expenseDate: '2026-01-01',
@@ -170,7 +171,7 @@ describe('issue #153: expense access is scoped to the caller', () => {
     (prisma.expense.findUnique as jest.Mock).mockResolvedValue({
       id: 10, categoryId: 5, amount: 10, splitType: 'EQUAL', splitAmount: [], splitPercentage: [], splitWith: [], group,
     });
-    (prisma.category.findUnique as jest.Mock).mockResolvedValue({ id: 5, userId: ALICE, isActive: true });
+    mockCategoryPick([{ id: 5, userId: ALICE, isActive: true }]);
     (prisma.expense.update as jest.Mock).mockResolvedValue({ id: 10 });
     expect(await statusOf(expenseService.updateExpense(10, 2, { categoryId: 5, title: 'edit' }))).toBe('resolved');
   });
@@ -179,7 +180,7 @@ describe('issue #153: expense access is scoped to the caller', () => {
     (prisma.expense.findUnique as jest.Mock).mockResolvedValue({
       id: 10, categoryId: 4, amount: 10, splitType: 'EQUAL', splitAmount: [], splitPercentage: [], splitWith: [], group,
     });
-    (prisma.category.findUnique as jest.Mock).mockResolvedValue({ id: 5, userId: ALICE, isActive: true });
+    mockCategoryPick([{ id: 5, userId: ALICE, isActive: true }]);
     expect(await statusOf(expenseService.updateExpense(10, 2, { categoryId: 5 }))).toBe(404);
   });
 
@@ -251,7 +252,7 @@ describe('issue #153: expense access is scoped to the caller', () => {
   it('should allow createExpense to split with a group creator who is not in members', async () => {
     const g = { ...group, members: [{ id: 2 }] };
     (prisma.group.findUnique as jest.Mock).mockResolvedValue(g);
-    (prisma.category.findUnique as jest.Mock).mockResolvedValue({ id: 5, userId: null, isActive: true });
+    mockCategoryPick([{ id: 5, userId: null, isActive: true }]);
     (prisma.expense.create as jest.Mock).mockResolvedValue({ id: 11 });
     const status = await statusOf(
       expenseService.createExpense({

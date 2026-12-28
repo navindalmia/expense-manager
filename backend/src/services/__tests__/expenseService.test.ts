@@ -37,7 +37,7 @@ describe('ExpenseService', () => {
     });
 
     // createExpense verifies category and currency exist before writing
-    (prisma.category.findUnique as jest.Mock).mockImplementation(
+    (prisma.category.findFirst as jest.Mock).mockImplementation(
       ({ where }: { where: { id: number } }) =>
         Promise.resolve({ id: where.id, code: 'FOOD', label: 'Food', userId: null, isActive: true })
     );

@@ -5,9 +5,10 @@
  * Fixes Issue #1: Uses Promise.all() to load all 3 sources atomically
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { getExpenseById, type Expense } from '../../../services/expenseService';
-import { getCategories, type Category } from '../../../services/categoryService';
+import type { Category } from '../../../services/categoryService';
+import { useCategories, type UseCategoriesReturn } from './useCategories';
 import { getLabels, type Label } from '../../../services/labelService';
 import { getThemes, type Theme } from '../../../services/themeService';
 import { getGroup } from '../../../services/groupService';
@@ -30,7 +31,9 @@ interface UseExpenseDataReturn {
   error: string | null;
   /** True only in CREATE mode when the category fetch failed (EDIT mode degrades silently). */
   categoriesError: boolean;
-  retryCategories: () => Promise<void>;
+  retryCategories: UseCategoriesReturn['retryCategories'];
+  knownCategories: Category[];
+  refreshCategories: UseCategoriesReturn['refreshCategories'];
 }
 
 /**
@@ -44,36 +47,29 @@ interface UseExpenseDataReturn {
  */
 export function useExpenseData(expenseId: number | null | undefined, groupId: number): UseExpenseDataReturn {
   const [expense, setExpense] = useState<Expense | null>(null);
-  const [categories, setCategories] = useState<Category[]>([]);
   const [labels, setLabels] = useState<Label[]>([]);
   const [themes, setThemes] = useState<Theme[]>([]);
   const [groupMembers, setGroupMembers] = useState<GroupMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [categoriesError, setCategoriesError] = useState(false);
+  const { loadCategories, applyLoad, ...categoryState } = useCategories(groupId);
 
   useEffect(() => {
     const fetchAllData = async () => {
       try {
         setLoading(true);
         setError(null);
-        setCategoriesError(false);
-        let categoriesFailed = false;
 
         // ✅ For CREATE mode: expenseId is null/undefined, skip expense fetch
         const expensePromise = expenseId ? getExpenseById(expenseId) : Promise.resolve(null);
 
         // ✅ Fetch all data sources IN PARALLEL
-        const [fetchedExpense, fetchedCategories, fetchedLabels, fetchedThemes, group] = await Promise.all([
+        const [fetchedExpense, categoryLoad, fetchedLabels, fetchedThemes, group] = await Promise.all([
           expensePromise,
           // EDIT mode: the expense's embedded category still renders and saves, so a failed
           // load (e.g. 403/404 on groupId) must not block the form. CREATE mode has no
           // embedded category, so the failure is surfaced (categoriesError) with a retry.
-          getCategories(groupId).catch((categoryError: unknown): Category[] => {
-            categoriesFailed = true;
-            logger.warn('Failed to load categories for expense form', { error: getErrorMessage(categoryError) });
-            return [];
-          }),
+          loadCategories(),
           getLabels(),
           // Theme is an optional tag -- a failed theme load must not block the whole form.
           getThemes().catch((themeError: unknown): Theme[] => {
@@ -86,18 +82,17 @@ export function useExpenseData(expenseId: number | null | undefined, groupId: nu
         // ✅ ATOMIC UPDATE: Set all at once, then set loading=false
         // For CREATE mode: expense will be null
         setExpense(fetchedExpense);
-        setCategories(fetchedCategories);
+        applyLoad(categoryLoad, !expenseId);
         setLabels(fetchedLabels);
         setThemes(fetchedThemes);
         setGroupMembers(group.members);
-        setCategoriesError(categoriesFailed && !expenseId);
         setLoading(false);
 
         logger.info('Expense data loaded', {
           screen: 'EditExpenseScreen',
           expenseId,
           groupId,
-          ...(categoriesFailed ? { categoriesFailed: true } : { categoryCount: fetchedCategories.length }),
+          ...(categoryLoad.failed ? { categoriesFailed: true } : { categoryCount: categoryLoad.categories.length }),
           memberCount: group.members.length,
         });
       } catch (err) {
@@ -115,18 +110,7 @@ export function useExpenseData(expenseId: number | null | undefined, groupId: nu
     };
 
     fetchAllData();
-  }, [expenseId, groupId]);
+  }, [expenseId, groupId, loadCategories, applyLoad]);
 
-  const retryCategories = useCallback(async (): Promise<void> => {
-    try {
-      const fetched = await getCategories(groupId);
-      setCategories(fetched);
-      setCategoriesError(false);
-    } catch (retryError) {
-      logger.warn('Retry loading categories failed', { error: getErrorMessage(retryError) });
-      setCategoriesError(true);
-    }
-  }, [groupId]);
-
-  return { expense, categories, labels, themes, groupMembers, loading, error, categoriesError, retryCategories };
+  return { expense, labels, themes, groupMembers, loading, error, ...categoryState };
 }

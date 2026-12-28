@@ -81,6 +81,25 @@ describe('issue #214: suggestion category handling', () => {
     expect(categoryLabel(container)).toContain('Food');
   });
 
+  it('should still apply a later suggestion after picking a match that has no category', async () => {
+    vi.mocked(suggestExpenses)
+      .mockResolvedValueOnce({
+        matches: [{ expenseId: 10, title: 'Padel court', amount: 45, splitWithIds: [1] }],
+        categorySuggestion: null,
+      })
+      .mockResolvedValue({
+        matches: [],
+        categorySuggestion: { categoryId: 40, code: SQUASH.code, source: 'keyword', category: SQUASH },
+      });
+    const container = await renderAndType('Padel');
+    await waitFor(() => expect(byTestId(container, 'edit-expense-title-suggestion-10')).not.toBeNull());
+    fireEvent.click(byTestId(container, 'edit-expense-title-suggestion-10'));
+
+    fireEvent.change(byTestId(container, 'edit-expense-title-input'), { target: { value: 'Squash' } });
+
+    await waitFor(() => expect(categoryLabel(container)).toContain('Squash'));
+  });
+
   it('should label a suggested category that is not in the fetched list', async () => {
     vi.mocked(suggestExpenses).mockResolvedValue({
       matches: [],

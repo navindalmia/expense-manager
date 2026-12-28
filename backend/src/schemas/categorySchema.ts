@@ -34,7 +34,7 @@ export const listCategoriesQuerySchema = z.object({
 });
 
 export type CreateCategoryRequest = z.infer<typeof createCategorySchema>;
-export type ListCategoriesQuery = z.infer<typeof listCategoriesQuerySchema>;
+type ListCategoriesQuery = z.infer<typeof listCategoriesQuerySchema>;
 
 export function validateCreateCategoryInput(data: unknown): CreateCategoryRequest {
   return createCategorySchema.parse(data);

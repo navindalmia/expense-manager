@@ -50,11 +50,11 @@ describe('issue #214: suggestions whose category was disabled', () => {
   });
 
   it('should never suggest a disabled category from history', async () => {
-    const suggestion = await expenseService.suggestCategoryForTitle(USER_ID, 'xyz', [match()]);
+    const suggestion = await expenseService.suggestCategoryForTitle(USER_ID, 'xyz', [match(DISABLED.id)]);
 
     expect(suggestion).toBeNull();
-    const where = (prisma.category.findMany as jest.Mock).mock.calls[0]?.[0].where;
-    expect(where?.isActive ?? true).toBe(true);
+    const where = (prisma.category.findMany as jest.Mock).mock.calls[0][0].where;
+    expect(where.isActive).toBe(true);
   });
 
   it('should return the public category object with a history suggestion', async () => {

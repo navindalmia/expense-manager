@@ -13,7 +13,7 @@ import prisma from '../lib/prisma';
 import { AppError } from '../errors/AppError';
 import { findOrReactivate } from '../lib/masterDataLookup';
 import { normalizeName, stripInvisibleForStorage } from '../lib/normalizeName';
-import { assertGroupActive, assertGroupMember } from './groupGuards';
+import { assertCallerInGroup } from './groupGuards';
 
 /** Fields of a category row that may leave the server (never another member's userId, KTD4). */
 export const CATEGORY_PUBLIC_SELECT = { id: true, code: true, label: true, isActive: true } as const;
@@ -30,7 +30,7 @@ interface CategoryRow {
   userId: number | null;
 }
 
-export interface CategoryDto {
+interface CategoryDto {
   id: number;
   code: string;
   label: string;
@@ -39,7 +39,7 @@ export interface CategoryDto {
   isOwn: boolean;
 }
 
-export interface CreateCategoryResult {
+interface CreateCategoryResult {
   category: CategoryDto;
   /** True only when a new row was inserted (not matched or reactivated). */
   created: boolean;
@@ -66,7 +66,7 @@ function precedence(row: CategoryRow, userId: number): number {
  * Picker set (KTD1): active categories that are built-in, owned by the caller, or
  * (when a group is given) used by at least one expense in that group.
  */
-export function categoryPickerWhere(userId: number, groupId?: number): Prisma.CategoryWhereInput {
+function categoryPickerWhere(userId: number, groupId?: number): Prisma.CategoryWhereInput {
   const visible: Prisma.CategoryWhereInput[] = [{ userId: null }, { userId }];
   if (groupId !== undefined) {
     visible.push({ expenses: { some: { groupId } } });
@@ -74,23 +74,14 @@ export function categoryPickerWhere(userId: number, groupId?: number): Prisma.Ca
   return { isActive: true, OR: visible };
 }
 
-/** The caller must belong to an active group before its category set is exposed. */
-async function assertCallerInGroup(userId: number, groupId: number): Promise<void> {
-  const group = await prisma.group.findUnique({
-    where: { id: groupId },
-    include: { members: { select: { id: true } } },
-  });
-  assertGroupActive(group, groupId);
-  assertGroupMember(group, userId, groupId);
-}
-
-/** Best row per normalized name, by precedence; input order breaks ties. */
+/** Best row per normalized name, by precedence; the lowest id breaks ties, as in findActiveVisibleByName. */
 function dedupeByName(rows: CategoryRow[], userId: number): CategoryRow[] {
   const best = new Map<string, CategoryRow>();
   for (const row of rows) {
     const key = normalizeName(row.label);
     const current = best.get(key);
-    if (!current || precedence(row, userId) < precedence(current, userId)) {
+    const rank = current ? precedence(row, userId) - precedence(current, userId) : -1;
+    if (!current || rank < 0 || (rank === 0 && row.id < current.id)) {
       best.set(key, row);
     }
   }
@@ -100,7 +91,8 @@ function dedupeByName(rows: CategoryRow[], userId: number): CategoryRow[] {
 
 /**
  * List the categories the caller may pick: built-ins, own, and (with groupId)
- * those used in that group; each normalized name once.
+ * those used in that group, each normalized name once. Without a group every row
+ * is returned: installed builds that send none resolve labels from this list.
  */
 export async function listCategories(userId: number, groupId?: number): Promise<CategoryDto[]> {
   if (groupId !== undefined) {
@@ -113,7 +105,8 @@ export async function listCategories(userId: number, groupId?: number): Promise<
     orderBy: [{ label: 'asc' }, { id: 'asc' }],
   });
 
-  return dedupeByName(rows, userId).map((row) => toCategoryDto(row, userId));
+  const visible = groupId === undefined ? rows : dedupeByName(rows, userId);
+  return visible.map((row) => toCategoryDto(row, userId));
 }
 
 /**
@@ -249,23 +242,11 @@ function categoryNotFound(categoryId: number): AppError {
  * disabled and foreign-unused all give the same 404.
  */
 export async function assertCategoryPickable(userId: number, groupId: number, categoryId: number): Promise<void> {
-  const category = await prisma.category.findUnique({
-    where: { id: categoryId },
-    select: { id: true, userId: true, isActive: true },
-  });
-
-  if (!category || !category.isActive) {
-    throw categoryNotFound(categoryId);
-  }
-  if (category.userId === null || category.userId === userId) {
-    return;
-  }
-
-  const usedInGroup = await prisma.expense.findFirst({
-    where: { groupId, categoryId },
+  const found = await prisma.category.findFirst({
+    where: { id: categoryId, ...categoryPickerWhere(userId, groupId) },
     select: { id: true },
   });
-  if (!usedInGroup) {
+  if (!found) {
     throw categoryNotFound(categoryId);
   }
 }
