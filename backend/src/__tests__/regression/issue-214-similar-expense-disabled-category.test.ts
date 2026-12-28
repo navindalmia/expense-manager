@@ -1,7 +1,8 @@
 /**
  * Issue #214 (#4): similar-expense autofill must never apply a category the pick
- * guard would reject. A disabled own category is excluded from the candidate
- * query, and each match/suggestion carries its category so the client can label it.
+ * guard would reject. Only built-in or own categories are considered (a disabled
+ * one is withheld from the match), and each match carries its category so the
+ * client can label it.
  */
 import * as expenseService from '../../services/expenseService';
 import { CATEGORY_PUBLIC_SELECT } from '../../services/categoryService';
@@ -18,11 +19,11 @@ describe('issue #214: similar-expense suggestions and disabled categories', () =
     (prisma.expense.findMany as jest.Mock).mockResolvedValue([]);
   });
 
-  it('should only consider expenses whose category is active and built-in or own', async () => {
+  it('should only consider expenses whose category is built-in or own', async () => {
     await expenseService.findSimilarExpenses(USER_ID, 'padel');
 
     const where = (prisma.expense.findMany as jest.Mock).mock.calls[0][0].where;
-    expect(where.category).toEqual({ isActive: true, OR: [{ userId: null }, { userId: USER_ID }] });
+    expect(where.category).toEqual({ OR: [{ userId: null }, { userId: USER_ID }] });
   });
 
   it('should carry the category on each match so a de-dup-hidden id can still be labelled', async () => {

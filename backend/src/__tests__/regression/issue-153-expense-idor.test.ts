@@ -266,14 +266,14 @@ describe('issue #153: expense access is scoped to the caller', () => {
     it("should scope the query to the caller's usable categories so another user's private category is never matched", async () => {
       (prisma.group.findMany as jest.Mock).mockResolvedValue([{ id: 1 }]);
       (prisma.expense.findMany as jest.Mock).mockResolvedValue([
-        { id: 2, title: 'Lunch', amount: 5, categoryId: 8, expenseDate: new Date('2026-01-01'), splitWith: [] },
+        { id: 2, title: 'Lunch', amount: 5, categoryId: 8, category: { isActive: true }, expenseDate: new Date('2026-01-01'), splitWith: [] },
       ]);
 
       const matches = await expenseService.findSimilarExpenses(ALICE, 'Lunch');
 
       const args = (prisma.expense.findMany as jest.Mock).mock.calls[0][0];
       expect(args.where.groupId).toEqual({ in: [1] });
-      expect(args.where.category).toEqual({ isActive: true, OR: [{ userId: null }, { userId: ALICE }] });
+      expect(args.where.category).toEqual({ OR: [{ userId: null }, { userId: ALICE }] });
       expect(matches.map((m) => m.categoryId)).toEqual([8]);
     });
   });

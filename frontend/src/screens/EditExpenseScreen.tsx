@@ -176,6 +176,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
           }
           setSuggestedMatches(result.matches);
           if (result.categorySuggestion && !categoryTouchedRef.current) {
+            retainCategory(result.categorySuggestion.category);
             updateField('category', result.categorySuggestion.categoryId);
             setSuggestedCategoryId(result.categorySuggestion.categoryId);
           } else {
@@ -188,7 +189,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
           logger.error('Failed to fetch expense suggestions', error);
         });
     }, 300);
-  }, [isCreateMode, updateField]);
+  }, [isCreateMode, updateField, retainCategory]);
 
   // Dismiss the dropdown once the title field loses focus. Taps on a suggestion
   // row still register because the form ScrollView and the dropdown use
@@ -201,7 +202,6 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
 
   const selectSuggestedMatch = useCallback((match: SuggestedExpenseMatch) => {
     cancelPendingSuggestion();
-    categoryTouchedRef.current = true;
     // Picking a suggestion is an explicit choice: it replaces the partially
     // typed title with the full past title and fills every field the past
     // expense carried. Label/theme are only applied when the past expense had
@@ -215,8 +215,14 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
       updateField('themeId', match.themeId);
     }
     updateField('amount', match.amount.toString());
-    retainCategory(match.category);
-    updateField('category', match.categoryId);
+    // Without a category (disabled since), the current one is not the user's
+    // pick: it stays, and can still be replaced by a later suggestion.
+    if (match.categoryId !== undefined) {
+      categoryTouchedRef.current = true;
+      retainCategory(match.category);
+      updateField('category', match.categoryId);
+      setSuggestedCategoryId(null);
+    }
     // Belt-and-suspenders per AE2: always default to today client-side even
     // though the backend already omits expenseDate from the payload.
     const today = new Date();
@@ -232,7 +238,6 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
     const groupMemberIds = new Set(groupMembers.map((member) => member.id));
     match.splitWithIds.filter((memberId) => groupMemberIds.has(memberId)).forEach((memberId) => addMember(memberId));
     setSuggestedMatches([]);
-    setSuggestedCategoryId(null);
   }, [updateField, addMember, groupMembers, labels, themes, cancelPendingSuggestion, pinCaretAtEnd, retainCategory]);
 
   // Set header with group name on the right and title

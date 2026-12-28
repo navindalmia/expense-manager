@@ -192,7 +192,8 @@ export interface SuggestedExpenseMatch {
   expenseId: number;
   title: string;
   amount: number;
-  categoryId: number;
+  /** Absent, with `category`, when the past expense's category has since been disabled. */
+  categoryId?: number;
   category?: Category;
   labelId?: number | null;
   themeId?: number | null;
@@ -203,6 +204,7 @@ interface CategorySuggestion {
   categoryId: number;
   code: string;
   source?: 'history' | 'keyword';
+  category?: Category;
 }
 
 export interface SuggestExpensesResult {

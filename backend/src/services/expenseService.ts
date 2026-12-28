@@ -39,7 +39,8 @@ export interface SimilarExpenseMatch {
   expenseId: number;
   title: string;
   amount: number;
-  categoryId: number;
+  /** Absent, with `category`, when the past expense's category has since been disabled. */
+  categoryId?: number;
   category?: CategoryPublic;
   labelId?: number | null;
   themeId?: number | null;
@@ -662,7 +663,7 @@ export async function findSimilarExpenses(
     }
 
     const candidates = await prisma.expense.findMany({
-      where: { groupId: { in: accessibleGroupIds }, category: { isActive: true, ...usableCategoryWhere(userId) } },
+      where: { groupId: { in: accessibleGroupIds }, category: usableCategoryWhere(userId) },
       select: {
         id: true,
         title: true,
@@ -689,8 +690,7 @@ export async function findSimilarExpenses(
       expenseId: item.id,
       title: item.title,
       amount: item.amount,
-      categoryId: item.categoryId,
-      category: item.category,
+      ...(item.category.isActive ? { categoryId: item.categoryId, category: item.category } : {}),
       labelId: item.labelId,
       themeId: item.themeId,
       splitWithIds: item.splitWith.map((member: { id: number }) => member.id),
@@ -712,6 +712,7 @@ export interface CategorySuggestion {
   categoryId: number;
   code: string;
   source?: 'history' | 'keyword';
+  category: CategoryPublic;
 }
 
 /**
@@ -723,38 +724,40 @@ async function suggestCategoryFromHistory(
   userId: number,
   matches: SimilarExpenseMatch[]
 ): Promise<CategorySuggestion | null> {
-  if (matches.length === 0) {
+  const matchedIds = matches.flatMap((m) => (m.categoryId === undefined ? [] : [m.categoryId]));
+  if (matchedIds.length === 0) {
     return null;
   }
 
   const selectable = await prisma.category.findMany({
     where: {
-      id: { in: matches.map((m) => m.categoryId) },
+      id: { in: matchedIds },
       isActive: true,
       ...usableCategoryWhere(userId),
     },
+    select: CATEGORY_PUBLIC_SELECT,
   });
   const selectableById = new Map(selectable.map((c) => [c.id, c]));
 
   const counts = new Map<number, number>();
-  for (const match of matches) {
-    if (selectableById.has(match.categoryId)) {
-      counts.set(match.categoryId, (counts.get(match.categoryId) ?? 0) + 1);
+  for (const id of matchedIds) {
+    if (selectableById.has(id)) {
+      counts.set(id, (counts.get(id) ?? 0) + 1);
     }
   }
 
   let bestId: number | null = null;
   let bestCount = 0;
-  for (const match of matches) {
-    const count = counts.get(match.categoryId) ?? 0;
+  for (const id of matchedIds) {
+    const count = counts.get(id) ?? 0;
     if (count > bestCount) {
-      bestId = match.categoryId;
+      bestId = id;
       bestCount = count;
     }
   }
 
   const best = bestId === null ? undefined : selectableById.get(bestId);
-  return best ? { categoryId: best.id, code: best.code, source: 'history' } : null;
+  return best ? { categoryId: best.id, code: best.code, source: 'history', category: best } : null;
 }
 
 /**
@@ -786,9 +789,10 @@ export async function suggestCategoryForTitle(
 
     const category = await prisma.category.findFirst({
       where: { code, isActive: true, OR: [{ userId: null }, { userId }] },
+      select: CATEGORY_PUBLIC_SELECT,
     });
 
-    return category ? { categoryId: category.id, code: category.code, source: 'keyword' } : null;
+    return category ? { categoryId: category.id, code: category.code, source: 'keyword', category } : null;
   } catch (error) {
     if (error instanceof AppError) {
       throw error;
