@@ -111,7 +111,8 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
     refreshedCategories ?? fetchedCategories,
     extraCategories,
     expense?.category,
-    [...pickedCategories, ...fetchedCategories]
+    [...pickedCategories, ...fetchedCategories],
+    formState.category
   );
   // Used for the default-to-Other lookup
   const categories = pickerCategories;
@@ -548,10 +549,11 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
           onCreateNew={async (name) => {
             cancelPendingSuggestion();
             categoryTouchedRef.current = true;
-            // Retyping the current category's name must not move the expense to a twin row.
-            const current = expense?.category;
-            if (current && current.isActive !== false && nameKey(current.label) === nameKey(name)) {
-              return { id: current.id, name: current.label };
+            // Retyping the selected or current category's name must not move the
+            // expense to a twin row.
+            const listed = pickerCategories.find((c) => nameKey(c.label) === nameKey(name));
+            if (listed && (listed.id === formState.category || listed.id === expense?.category?.id)) {
+              return { id: listed.id, name: listed.label };
             }
             const created = await createCategory(name, groupId);
             setExtraCategories(prev => [...prev, created]);
