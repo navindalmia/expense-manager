@@ -3,9 +3,11 @@
  * mirror of backend lib/emoji.ts: keep identical.
  */
 
-// Copyright, registered, trademark and the doubled punctuation marks are flagged
-// pictographic by Unicode but are ordinary symbols unless followed by VS16.
-const PICTOGRAPH = '(?![\\u00A9\\u00AE\\u203C\\u2049\\u2122])\\p{Extended_Pictographic}';
+// A pictograph counts only if Unicode also calls it an emoji: older tables flag
+// text symbols such as stars and music notes as pictographic. Copyright, registered,
+// trademark, doubled punctuation and these arrows are ordinary symbols without VS16.
+const PLAIN_SYMBOLS = '\\u00A9\\u00AE\\u203C\\u2049\\u2122\\u2194-\\u2199\\u21A9\\u21AA';
+const PICTOGRAPH = `(?=\\p{Emoji})(?![${PLAIN_SYMBOLS}])\\p{Extended_Pictographic}`;
 const EMOJI_PART = [
   '[#*0-9]\\uFE0F?\\u20E3', // keycap
   PICTOGRAPH,

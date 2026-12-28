@@ -47,6 +47,22 @@
     {
       "name": "copyright with VS16",
       "value": "Acme \u00a9\ufe0f"
+    },
+    {
+      "name": "arrow with VS16",
+      "value": "A\u2194\ufe0fB"
+    },
+    {
+      "name": "return arrow with VS16",
+      "value": "\u21a9\ufe0f"
+    },
+    {
+      "name": "text symbol with VS16",
+      "value": "\u2605\ufe0f"
+    },
+    {
+      "name": "text-default emoji without VS16",
+      "value": "Cards \u2665"
     }
   ],
   "accepted": [
@@ -101,6 +117,14 @@
     {
       "name": "plain copyright, registered, trademark",
       "value": "Acme\u00a9 \u00ae \u2122"
+    },
+    {
+      "name": "text symbols that are not emoji",
+      "value": "\u2605 \u266a \u266f \u2661 \u2654"
+    },
+    {
+      "name": "arrows without VS16",
+      "value": "A\u2194B \u2195\u2196\u2197\u2198\u2199\u21a9\u21aa"
     }
   ]
 }
