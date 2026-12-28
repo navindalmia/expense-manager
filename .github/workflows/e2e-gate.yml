@@ -2,6 +2,7 @@ name: E2E gate
 
 # A PR that changes UI code must add or change a browser (Playwright) or Android (Maestro) test.
 # Commit-message trailers do not waive this; only the `e2e-exempt` label (repo owner) does.
+# The label waives the WHOLE PR, including commits pushed after it was added.
 # Separate from ci.yml so label changes re-run it without the emulator-heavy CI.
 # Binding only once the owner marks "e2e-gate" as a required check in branch protection.
 on:

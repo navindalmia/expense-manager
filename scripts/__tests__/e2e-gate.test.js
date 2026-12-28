@@ -115,3 +115,32 @@ test('git range: a spec already on the base (cherry-picked) does not cover new U
   const base = commit({ [SPEC]: GOOD_SPEC }, 'hotfix');
   assert.ok(!run(base, head, {}, dir).ok);
 });
+
+test('a modified spec or flow that drops tests or assertions does not satisfy', () => {
+  const two = `${GOOD_SPEC}\ntest('y', () => { expect(1).toBe(1); expect(2).toBe(2); });`;
+  for (const after of [GOOD_SPEC, two.replace('expect(2).toBe(2);', ''), two.replace("test('y'", "helper('y'")]) {
+    assert.ok(!gate([ch('M', UI), ch('M', SPEC)], { [SPEC]: after }, { [SPEC]: two }).ok, after);
+  }
+  const flow = `${GOOD_FLOW}- assertVisible: About\n`;
+  assert.ok(!gate([ch('M', UI), ch('M', FLOW)], { [FLOW]: GOOD_FLOW }, { [FLOW]: flow }).ok);
+  assert.ok(!gate([ch('M', UI), ch('M', FLOW)], { [FLOW]: `${GOOD_FLOW}- assertVisible:\n    text: About\n    optional: true\n` }, { [FLOW]: flow }).ok);
+});
+
+test('optional Maestro assertions do not count', () => {
+  const head = 'appId: a\n---\n- launchApp\n';
+  for (const step of [
+    '- assertVisible:\n    text: Home\n    optional: true\n',
+    '- assertVisible: { text: Home, optional: true }\n',
+    '- extendedWaitUntil:\n    visible:\n      id: x\n    timeout: 5\n    optional: true # why\n',
+  ]) {
+    assert.ok(!gate([ch('M', UI), ch('A', FLOW)], { [FLOW]: head + step }).ok, step);
+    assert.ok(gate([ch('M', UI), ch('A', FLOW)], { [FLOW]: `${head}${step}- assertVisible: Home\n` }).ok, step);
+  }
+  // A following optional step must not disqualify the assertion before it.
+  assert.ok(gate([ch('M', UI), ch('A', FLOW)], { [FLOW]: `${GOOD_FLOW}- tapOn:\n    text: Wait\n    optional: true\n` }).ok);
+});
+
+test('any non-test tsx under src and anything non-test under i18n is UI', () => {
+  for (const p of ['frontend/src/theme/Button.tsx', 'frontend/src/Root.tsx', 'frontend/src/i18n/strings.ts', 'frontend/src/i18n/locales/fr.json']) assert.ok(isUiFile(p), p);
+  for (const p of ['frontend/src/i18n/__tests__/a.ts', 'frontend/src/i18n/a.test.js', 'frontend/src/utils/__tests__/A.tsx', 'frontend/src/theme/A.test.tsx', 'frontend/src/utils/a.ts']) assert.ok(!isUiFile(p), p);
+});

@@ -17,8 +17,8 @@ const { parseLabels } = require('./promotion-source');
 
 const EXEMPT_LABEL = 'e2e-exempt';
 const QUARANTINE_PATH = 'maestro-flows/quarantine.txt';
-const UI_RE = /^frontend\/(?:App\.tsx|src\/(?:screens|components|navigation|context|hooks)\/.+\.tsx?)$/;
-const TEST_FILE_RE = /(?:^|\/)__(?:tests|mocks)__\/|\.(?:test|spec)\.tsx?$/;
+const UI_RE = /^frontend\/(?:App\.tsx|src\/(?:screens|components|navigation|context|hooks)\/.+\.ts|src\/.+\.tsx|src\/i18n\/.+)$/;
+const TEST_FILE_RE = /(?:^|\/)__(?:tests|mocks)__\/|\.(?:test|spec)\.[jt]sx?$/;
 const PLAYWRIGHT_RE = /^e2e\/(?:regression\/.+|intelligence-layer)\.spec\.ts$/;
 const MAESTRO_RE = /^maestro-flows\/visual\/([^/]+)\.yaml$/;
 const JS_TOKEN_RE = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
@@ -45,10 +45,27 @@ function testKind(file, quarantined) {
   const flow = MAESTRO_RE.exec(file);
   return flow && !quarantined.has(flow[1]) ? 'maestro' : null;
 }
-function isRealTest(kind, src) {
-  if (kind === 'maestro') return /^\s*-\s*(?:assert\w+|extendedWaitUntil)\b/m.test(src);
+/** Maestro assert steps (nested ones too) that are not marked `optional: true`. */
+function countFlowAsserts(src) {
+  const lines = String(src).replace(/^\s*#.*$/gm, '').replace(/\s+#[^"'\n]*$/gm, '').split('\n').filter((l) => l.trim());
+  return lines.filter((line, i) => {
+    const step = /^(\s*)-\s*(?:assert\w+|extendedWaitUntil)\b/.exec(line);
+    if (!step) return false;
+    // The step's block: its own line plus everything indented deeper.
+    let end = i + 1;
+    while (end < lines.length && lines[end].search(/\S/) > step[1].length) end += 1;
+    return !/\boptional\s*:\s*true\b/.test(lines.slice(i, end).join('\n'));
+  }).length;
+}
+/** [tests, assertions] that really run; a flow counts as one test. */
+function strength(kind, src) {
+  if (kind === 'maestro') return [1, countFlowAsserts(src)];
   const code = codeOnly(src);
-  return countTests(code) >= 1 && countAssertions(code) >= 1 && !hasBannedTestModifier(code);
+  return [countTests(code), countAssertions(code)];
+}
+function isRealTest(kind, src) {
+  if (strength(kind, src).some((n) => n < 1)) return false;
+  return kind === 'maestro' || !hasBannedTestModifier(codeOnly(src));
 }
 
 /** changes: [{status, path}] with renames split into D + A. io: {readNew(path), readBase(path)}. */
@@ -69,7 +86,10 @@ function qualifyingTests(changes, io, quarantined = new Set()) {
     const norm = normalize[kind](after);
     if (c.status === 'A') return !removed.has(norm);
     const before = io.readBase(c.path);
-    return before == null || normalize[kind](before) !== norm;
+    if (before == null) return true;
+    const old = strength(kind, before);
+    // Trimming a test is not adding coverage: neither count may drop.
+    return normalize[kind](before) !== norm && strength(kind, after).every((n, i) => n >= old[i]);
   }).map((c) => c.path);
 }
 
@@ -85,7 +105,7 @@ function evaluateE2eGate(changes, io, { labels = [], quarantined = new Set() } =
       'This PR changes UI code but adds or changes no browser or Android test that CI runs.',
       `UI files: ${ui.join(', ')}`,
       'Fix: add or change a Playwright spec (e2e/regression/*.spec.ts) or a Maestro flow (maestro-flows/visual/*.yaml, not quarantined), with a real assertion.',
-      'Deletions, moves, screenshots (png), comment-only edits and commit-message trailers (E2E-Exempt etc.) do not count.',
+      'Optional Maestro assertions, edits that reduce tests or assertions, deletions, moves, screenshots (png), comment-only edits and commit-message trailers (E2E-Exempt etc.) do not count.',
       `The only exception is the '${EXEMPT_LABEL}' PR label, which is for the REPO OWNER to apply. Agents and authors must not add it.`,
     ].join('\n'),
   };
