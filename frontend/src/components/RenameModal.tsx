@@ -9,9 +9,10 @@
 
 import React, { useEffect, useState } from 'react';
 import { KeyboardInsetView } from '../hooks/useKeyboardInset';
-import { View, Modal, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Modal, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getErrorMessage } from '../utils/errorHandler';
+import NameInput from './NameInput';
 
 interface RenameModalProps {
   visible: boolean;
@@ -82,7 +83,7 @@ export default function RenameModal({
         <KeyboardInsetView style={{ flex: 1, justifyContent: 'center' }}>
         <View style={styles.card}>
           <Text style={styles.title}>{title}</Text>
-          <TextInput
+          <NameInput
             style={styles.input}
             value={name}
             onChangeText={(text) => {

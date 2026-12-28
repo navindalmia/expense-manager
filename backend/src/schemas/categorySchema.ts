@@ -6,6 +6,7 @@
 
 import { z } from 'zod';
 import { normalizeName, stripInvisibleForStorage } from '../lib/normalizeName';
+import { withoutEmoji } from './nameRules';
 
 // Query-string values arrive as strings, so the query schema coerces; the JSON body
 // must carry a real positive integer (no coercion of booleans or arrays).
@@ -18,13 +19,15 @@ export const createCategorySchema = z.object({
     // Strip invisible characters before trim/min so they do not count towards either.
     .transform(stripInvisibleForStorage)
     .pipe(
-      z
-        .string()
-        .trim()
-        .min(1, 'Category label is required')
-        .max(50, 'Category label must be less than 50 characters')
-        // The kept joiners and tags alone would otherwise pass as a label.
-        .refine((label) => normalizeName(label) !== '', 'Category label is required')
+      withoutEmoji(
+        z
+          .string()
+          .trim()
+          .min(1, 'Category label is required')
+          .max(50, 'Category label must be less than 50 characters')
+          // The kept joiners and tags alone would otherwise pass as a label.
+          .refine((label) => normalizeName(label) !== '', 'Category label is required')
+      )
     ),
   groupId: bodyGroupIdSchema.optional(),
 });

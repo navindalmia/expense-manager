@@ -1,0 +1,106 @@
+{
+  "rejected": [
+    {
+      "name": "pictograph",
+      "value": "Gym \ud83d\udcaa"
+    },
+    {
+      "name": "text-style heart without VS16",
+      "value": "Love \u2764"
+    },
+    {
+      "name": "family ZWJ sequence",
+      "value": "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67"
+    },
+    {
+      "name": "rainbow flag",
+      "value": "\ud83c\udff3\ufe0f\u200d\ud83c\udf08"
+    },
+    {
+      "name": "regional-indicator flag",
+      "value": "Trip \ud83c\uddeb\ud83c\uddf7"
+    },
+    {
+      "name": "keycap digit",
+      "value": "Room 1\ufe0f\u20e3"
+    },
+    {
+      "name": "keycap hash without VS16",
+      "value": "#\u20e3"
+    },
+    {
+      "name": "skin-tone modifier",
+      "value": "Padel \ud83c\udffd"
+    },
+    {
+      "name": "subdivision flag",
+      "value": "\ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc7f"
+    },
+    {
+      "name": "lone tag characters",
+      "value": "Food\udb40\udc67\udb40\udc7f"
+    },
+    {
+      "name": "lone VS16",
+      "value": "Food\ufe0f"
+    },
+    {
+      "name": "copyright with VS16",
+      "value": "Acme \u00a9\ufe0f"
+    }
+  ],
+  "accepted": [
+    {
+      "name": "Latin with combining mark",
+      "value": "Cafe\u0301"
+    },
+    {
+      "name": "Greek",
+      "value": "\u03a4\u03b1\u03be\u03af\u03b4\u03b9"
+    },
+    {
+      "name": "Arabic",
+      "value": "\u0637\u0639\u0627\u0645"
+    },
+    {
+      "name": "Devanagari",
+      "value": "\u0916\u093e\u0928\u093e"
+    },
+    {
+      "name": "Thai",
+      "value": "\u0e2d\u0e32\u0e2b\u0e32\u0e23"
+    },
+    {
+      "name": "CJK",
+      "value": "\u98df\u4e8b"
+    },
+    {
+      "name": "Persian ZWNJ",
+      "value": "\u0645\u06cc\u200c\u0631\u0648\u0645"
+    },
+    {
+      "name": "Indic ZWJ",
+      "value": "\u0915\u094d\u200d\u0937"
+    },
+    {
+      "name": "digits",
+      "value": "Flat 12"
+    },
+    {
+      "name": "hash and asterisk",
+      "value": "#1 *new*"
+    },
+    {
+      "name": "punctuation",
+      "value": "Bob's (misc) - A&B, etc.! ?\u203c"
+    },
+    {
+      "name": "currency symbols",
+      "value": "$ \u20ac \u00a3 \u20b9 \u00a5"
+    },
+    {
+      "name": "plain copyright, registered, trademark",
+      "value": "Acme\u00a9 \u00ae \u2122"
+    }
+  ]
+}

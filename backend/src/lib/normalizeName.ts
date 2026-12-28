@@ -24,6 +24,9 @@ export function stripInvisibleForStorage(value: string): string {
     .normalize('NFC');
 }
 
+/** Ignorable characters that are not format characters (variation selectors, fillers). Comparison only. */
+const IGNORABLE = /\p{Default_Ignorable_Code_Point}/gu;
+
 export function normalizeName(name: string): string {
-  return stripInvisible(name).normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+  return stripInvisible(name).replace(IGNORABLE, '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
 }

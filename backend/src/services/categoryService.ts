@@ -135,7 +135,12 @@ function isCodeCollision(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 }
 
-/** Active visible row with this normalized name (own beats built-in beats another member's). */
+/** For create-by-name a built-in wins over everything, so its name never yields a user row. */
+function createPrecedence(row: CategoryRow, userId: number): number {
+  return row.userId === null ? -1 : precedence(row, userId);
+}
+
+/** Active visible row with this normalized name (built-in, then own, then another member's). */
 async function findActiveVisibleByName(userId: number, groupId: number | undefined, key: string): Promise<CategoryRow | null> {
   const candidates: CategoryRow[] = await prisma.category.findMany({
     where: categoryPickerWhere(userId, groupId),
@@ -144,7 +149,7 @@ async function findActiveVisibleByName(userId: number, groupId: number | undefin
   });
   const found = candidates
     .filter((row) => normalizeName(row.label) === key)
-    .sort((a, b) => precedence(a, userId) - precedence(b, userId));
+    .sort((a, b) => createPrecedence(a, userId) - createPrecedence(b, userId));
   return found[0] ?? null;
 }
 

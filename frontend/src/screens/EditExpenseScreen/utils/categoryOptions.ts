@@ -22,8 +22,10 @@ interface CategoryOptions {
 // Mirror of backend lib/normalizeName.ts INVISIBLE_CHARS: keep identical.
 const INVISIBLE_CHARS = /[\p{Cf}\u180E\u200B-\u200D\u2060\uFEFF]/gu;
 
+const IGNORABLE = /\p{Default_Ignorable_Code_Point}/gu;
+
 export function nameKey(label: string): string {
-  return label.replace(INVISIBLE_CHARS, '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+  return label.replace(INVISIBLE_CHARS, '').replace(IGNORABLE, '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
 function dedupeById(categories: Category[]): Category[] {
@@ -38,8 +40,10 @@ export function buildCategoryOptions(
   retained: Category[] = [],
   selectedId: number | null = null
 ): CategoryOptions {
-  const pickerCategories = dedupeById([...fetched, ...created]);
-  const displayCategories = [...pickerCategories];
+  // A created row can be an existing one the list hid behind a same-named row.
+  const listed = new Set(fetched.map((c) => nameKey(c.label)));
+  const pickerCategories = dedupeById([...fetched, ...created.filter((c) => !listed.has(nameKey(c.label)))]);
+  const displayCategories = dedupeById([...pickerCategories, ...created]);
 
   if (current && !displayCategories.some((c) => c.id === current.id)) {
     displayCategories.push(current);

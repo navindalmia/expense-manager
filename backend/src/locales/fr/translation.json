@@ -13,7 +13,8 @@
     "ACCOUNT_LOCKED_other": "Trop de tentatives de connexion échouées. Votre compte est verrouillé. Veuillez réessayer dans {{count}} minutes."
   },
   "VALIDATION": {
-    "ERROR": "La validation a échoué. Veuillez vérifier vos données."
+    "ERROR": "La validation a échoué. Veuillez vérifier vos données.",
+    "NO_EMOJI": "Les emojis ne sont pas autorisés dans les noms."
   },
   "EXPENSE": {
     "SPLIT_SUM_MISMATCH": "La somme des montants ne correspond pas au total.",
