@@ -1,0 +1,167 @@
+appId: com.navindalmia.expensemanager
+---
+# Issue #214 (PR #222), no screenshot: typing a built-in category name (" food ") yields the
+# built-in Food with no second row in the picker, and the category, theme and label name
+# inputs (create and rename) drop emojis, show a hint and save without them.
+# Enter closes the keyboard after each emoji entry (no name input submits on Enter). Not
+# hideKeyboard: on Android that presses Back, which can close the sheet itself.
+# Uses its own throwaway user (shared/typed-names-setup.js), so nothing it creates appears on
+# another flow's screens. Named to sort last, so existing shard assignments do not move.
+- runScript: ../shared/typed-names-setup.js
+- launchApp:
+    clearState: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "email-input"
+    timeout: 30000
+- tapOn:
+    id: "email-input"
+- inputText: ${output.email}
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    id: "password-input"
+- inputText: "Test1234!"
+- hideKeyboard
+- tapOn:
+    id: "submit-button"
+- assertVisible:
+    id: "home-screen"
+- tapOn:
+    text: "Maestro Names Group"
+- assertVisible:
+    id: "expense-list-screen"
+- tapOn:
+    id: "add-expense-button"
+# Create mode starts on "Other", so ending on Food is a real change.
+- assertVisible: "Other"
+- tapOn:
+    id: "edit-expense-category-picker-button"
+- tapOn:
+    id: "edit-expense-category-add-new-button"
+# Wait for the form: typing while the sheet is still opening can leave it off screen.
+- assertVisible:
+    id: "edit-expense-category-create-input"
+- inputText: " food "
+- tapOn:
+    id: "edit-expense-category-create-submit-button"
+- extendedWaitUntil:
+    visible: "Food"
+    timeout: 20000
+- tapOn:
+    id: "edit-expense-category-picker-button"
+- assertVisible: "✓ Food"
+# The ticked row is the only Food row: no second match.
+- assertNotVisible:
+    text: "(✓ )? *food *"
+    index: 1
+- tapOn:
+    id: "edit-expense-category-modal-close-button"
+# Emoji in a category name.
+- runFlow: ../shared/typed-names-open-add-expense.yaml
+- tapOn:
+    id: "edit-expense-category-picker-button"
+- tapOn:
+    id: "edit-expense-category-add-new-button"
+# Wait for the form: typing while the sheet is still opening can leave it off screen.
+- assertVisible:
+    id: "edit-expense-category-create-input"
+- inputText: "Padelcategory🎾"
+- pressKey: Enter
+- assertVisible:
+    id: "edit-expense-category-create-input-emoji-hint"
+- assertVisible: "Padelcategory"
+- tapOn:
+    id: "edit-expense-category-create-submit-button"
+- extendedWaitUntil:
+    visible: "Padelcategory"
+    timeout: 20000
+# Emoji in a label name.
+- runFlow: ../shared/typed-names-open-add-expense.yaml
+- scrollUntilVisible:
+    element:
+      id: "edit-expense-label-picker-button"
+- tapOn:
+    id: "edit-expense-label-picker-button"
+- tapOn:
+    id: "edit-expense-label-add-new-button"
+# Wait for the form: typing while the sheet is still opening can leave it off screen.
+- assertVisible:
+    id: "edit-expense-label-create-input"
+- inputText: "Padellabel🎾"
+- pressKey: Enter
+- assertVisible:
+    id: "edit-expense-label-create-input-emoji-hint"
+- assertVisible: "Padellabel"
+- tapOn:
+    id: "edit-expense-label-create-submit-button"
+- extendedWaitUntil:
+    visible: "Padellabel"
+    timeout: 20000
+# Emoji in a theme name.
+- runFlow: ../shared/typed-names-open-add-expense.yaml
+- scrollUntilVisible:
+    element:
+      id: "edit-expense-theme-picker-button"
+- tapOn:
+    id: "edit-expense-theme-picker-button"
+- tapOn:
+    id: "edit-expense-theme-add-new-button"
+# Wait for the form: typing while the sheet is still opening can leave it off screen.
+- assertVisible:
+    id: "edit-expense-theme-create-input"
+- inputText: "Padeltheme🎾"
+- pressKey: Enter
+- assertVisible:
+    id: "edit-expense-theme-create-input-emoji-hint"
+- assertVisible: "Padeltheme"
+- tapOn:
+    id: "edit-expense-theme-create-submit-button"
+- extendedWaitUntil:
+    visible: "Padeltheme"
+    timeout: 20000
+# Emoji while renaming, from Manage Labels and Manage Themes.
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "home-screen"
+    timeout: 30000
+- tapOn:
+    id: "home-menu-button"
+- tapOn:
+    id: "home-menu-labels"
+- tapOn:
+    id: "manage-labels-edit-.*"
+- eraseText: 30
+- inputText: "Renamedlabel🎾"
+- pressKey: Enter
+- assertVisible:
+    id: "manage-labels-rename-input-emoji-hint"
+- tapOn:
+    id: "manage-labels-rename-save-button"
+- extendedWaitUntil:
+    visible: "Renamedlabel"
+    timeout: 20000
+- back
+- tapOn:
+    id: "home-menu-button"
+- tapOn:
+    id: "home-menu-themes"
+- tapOn:
+    id: "manage-themes-edit-.*"
+- eraseText: 30
+- inputText: "Renamedtheme🎾"
+- pressKey: Enter
+- assertVisible:
+    id: "manage-themes-rename-input-emoji-hint"
+- tapOn:
+    id: "manage-themes-rename-save-button"
+- extendedWaitUntil:
+    visible: "Renamedtheme"
+    timeout: 20000
+- runScript: ../shared/typed-names-verify.js
