@@ -7,24 +7,18 @@
     "jscpdMinTokens": 50
   },
   "totals": {
-    "P5-route-auth": 11,
-    "P2-raw-error": 11,
     "P1-any": 41,
     "P3-console": 23,
-    "P6-file-size": 6232,
-    "P6-func-size": 5008,
+    "P6-file-size": 6175,
+    "P6-func-size": 4956,
     "P2-apperror-literal": 44,
     "P5-route-ratelimit": 3,
-    "P5-route-validation": 9,
+    "P5-route-auth": 10,
+    "P5-route-validation": 7,
+    "P2-raw-error": 8,
     "P4-jsx-string": 154
   },
   "files": {
-    "backend/src/app.ts": {
-      "P5-route-auth": 1
-    },
-    "backend/src/config/env.ts": {
-      "P2-raw-error": 3
-    },
     "backend/src/controllers/authController.ts": {
       "P1-any": 3,
       "P3-console": 3,
@@ -65,12 +59,6 @@
       "P5-route-auth": 8,
       "P5-route-validation": 3,
       "P5-route-ratelimit": 2
-    },
-    "backend/src/routes/labelRoutes.ts": {
-      "P5-route-validation": 1
-    },
-    "backend/src/routes/themeRoutes.ts": {
-      "P5-route-validation": 1
     },
     "backend/src/server.ts": {
       "P3-console": 1
@@ -186,8 +174,8 @@
     },
     "frontend/src/screens/ExpenseListScreen.tsx": {
       "P4-jsx-string": 13,
-      "P6-file-size": 615,
-      "P6-func-size": 562
+      "P6-file-size": 558,
+      "P6-func-size": 510
     },
     "frontend/src/screens/HomeScreen.tsx": {
       "P1-any": 1,
