@@ -4,6 +4,20 @@ import { AddressInfo } from 'net';
 import app from '../../app';
 import prisma from '../../lib/prisma';
 import { generateToken } from '../../utils/jwtHelper';
+import { authMiddleware } from '../../middlewares/authMiddleware';
+import { requireActiveAccount } from '../../middlewares/activeAccountMiddleware';
+import authRoutes from '../../routes/authRoutes';
+import categoryRoutes from '../../routes/categoryRoutes';
+import currencyRoutes from '../../routes/currencyRoutes';
+import expenseRoutes from '../../routes/expenseRoutes';
+import groupRoutes from '../../routes/groupRoutes';
+import labelRoutes from '../../routes/labelRoutes';
+import themeRoutes from '../../routes/themeRoutes';
+
+interface RouterLayer {
+  handle: unknown;
+  route?: { path: string; stack: { handle: unknown }[] };
+}
 
 describe('issue #234: account status is checked on signed-in requests', () => {
   let server: http.Server;
@@ -76,5 +90,27 @@ describe('issue #234: account status is checked on signed-in requests', () => {
   it('should let an active account through', async () => {
     account({ isActive: true });
     expect((await call('/api/expenses')).status).toBe(200);
+  });
+
+  it('should check the account on every route that checks the token', () => {
+    const routers = [authRoutes, categoryRoutes, currencyRoutes, expenseRoutes, groupRoutes, labelRoutes, themeRoutes];
+    let protectedRoutes = 0;
+    for (const router of routers) {
+      const layers = router.stack as unknown as RouterLayer[];
+      // Router-level middleware and per-route handlers, in the order they run.
+      const shared = layers.filter((l) => !l.route).map((l) => l.handle);
+      for (const layer of layers) {
+        if (!layer.route) continue;
+        const handles = [...shared, ...layer.route.stack.map((l) => l.handle)];
+        const at = handles.indexOf(authMiddleware);
+        if (at === -1) continue;
+        protectedRoutes += 1;
+        expect({ path: layer.route.path, next: handles[at + 1] }).toEqual({
+          path: layer.route.path,
+          next: requireActiveAccount,
+        });
+      }
+    }
+    expect(protectedRoutes).toBeGreaterThan(20);
   });
 });
