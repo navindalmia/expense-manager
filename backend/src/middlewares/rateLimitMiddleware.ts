@@ -9,7 +9,11 @@
  *   RATE_LIMIT_DISABLED=true            turn limiting off (ignored in production)
  *   RATE_LIMIT_<NAME>_MAX               requests allowed per window
  *   RATE_LIMIT_<NAME>_WINDOW_MS         window length in milliseconds
- *   with <NAME> in LOGIN, SIGNUP, VERIFY_EMAIL, RESEND_VERIFICATION
+ *   with <NAME> in LOGIN, SIGNUP, VERIFY_EMAIL, RESEND_VERIFICATION, API
+ *
+ * The API limiter is the general ceiling on every /api request: one budget per
+ * signed-in user (valid token), otherwise per client IP. The narrower limiters
+ * below still apply on top of it.
  *
  * Client IP comes from getClientIp() (config/clientIp.ts), which trusts only what
  * Express derives from the configured TRUST_PROXY hop count.
@@ -34,6 +38,7 @@
 import { Request, Response, NextFunction, RequestHandler } from 'express';
 import { AppError } from '../errors/AppError';
 import { getClientIp } from '../config/clientIp';
+import { verifyToken } from '../utils/jwtHelper';
 
 interface WindowEntry {
   count: number;
@@ -100,12 +105,13 @@ function readPositiveInt(name: string, fallback: number): number {
 const HOUR_MS = 60 * 60 * 1000;
 
 /** Defaults, overridable per limiter through env; read at request time. */
-export function getRateLimitConfig(name: 'LOGIN' | 'SIGNUP' | 'VERIFY_EMAIL' | 'RESEND_VERIFICATION'): RateLimitConfig {
+export function getRateLimitConfig(name: 'LOGIN' | 'SIGNUP' | 'VERIFY_EMAIL' | 'RESEND_VERIFICATION' | 'API'): RateLimitConfig {
   const defaults: Record<typeof name, RateLimitConfig> = {
     LOGIN: { maxRequests: 30, windowMs: 15 * 60 * 1000 },
     SIGNUP: { maxRequests: 5, windowMs: HOUR_MS },
     VERIFY_EMAIL: { maxRequests: 10, windowMs: HOUR_MS },
     RESEND_VERIFICATION: { maxRequests: 5, windowMs: HOUR_MS },
+    API: { maxRequests: 900, windowMs: 5 * 60 * 1000 },
   };
   return {
     maxRequests: readPositiveInt(`RATE_LIMIT_${name}_MAX`, defaults[name].maxRequests),
@@ -119,16 +125,18 @@ interface RateLimitOptions {
    * 'failures': a request spends budget only if the response ends in 401.
    */
   count?: 'all' | 'failures';
+  /** i18n key of the 429 message. */
+  messageKey?: string;
 }
 
 const FAILED_AUTH_STATUS = 401;
 const SECONDS_PER_MINUTE = 60;
 
-function tooManyRequests(res: Response, resetTime: number, now: number): AppError {
+function tooManyRequests(res: Response, resetTime: number, now: number, messageKey: string): AppError {
   const retryAfter = Math.max(1, Math.ceil((resetTime - now) / 1000));
   const retryAfterMinutes = Math.max(1, Math.ceil(retryAfter / SECONDS_PER_MINUTE));
   res.setHeader('Retry-After', String(retryAfter));
-  return new AppError('RATE_LIMIT.EXCEEDED', 429, 'RATE_LIMIT_EXCEEDED', { retryAfter, retryAfterMinutes });
+  return new AppError(messageKey, 429, 'RATE_LIMIT_EXCEEDED', { retryAfter, retryAfterMinutes });
 }
 
 /** Adds one hit to the key's window, opening a new window if none is active. */
@@ -179,6 +187,7 @@ export function createRateLimitMiddleware(
   options: RateLimitOptions = {}
 ): RequestHandler {
   const countFailuresOnly = options.count === 'failures';
+  const messageKey = options.messageKey ?? 'RATE_LIMIT.EXCEEDED';
   return (req: Request, res: Response, next: NextFunction): void => {
     if (isRateLimitDisabled()) {
       next();
@@ -194,11 +203,11 @@ export function createRateLimitMiddleware(
 
     const inFlight = countFailuresOnly ? (pendingStore.get(key) ?? 0) : 0;
     if (active && active.count + inFlight >= maxRequests) {
-      next(tooManyRequests(res, active.resetTime, now));
+      next(tooManyRequests(res, active.resetTime, now, messageKey));
       return;
     }
     if (!active && inFlight >= maxRequests) {
-      next(tooManyRequests(res, now + windowMs, now));
+      next(tooManyRequests(res, now + windowMs, now, messageKey));
       return;
     }
 
@@ -211,6 +220,29 @@ export function createRateLimitMiddleware(
   };
 }
 
+
+/**
+ * Key for the general limiter. Only a token that verifies names a user, so
+ * made-up tokens cannot mint new budgets: they fall back to the client IP.
+ */
+function apiClientKey(req: Request): string {
+  const [scheme, token] = req.headers.authorization?.split(' ') ?? [];
+  if (scheme === 'Bearer' && token) {
+    try {
+      return `api:user:${verifyToken(token).userId}`;
+    } catch {
+      // Invalid or expired: authMiddleware rejects it; count it against the IP.
+    }
+  }
+  return `api:ip:${getClientIp(req)}`;
+}
+
+/** General ceiling for all API requests. Default 900 / 5 min per user or IP. */
+export const rateLimitApi = createRateLimitMiddleware(
+  () => getRateLimitConfig('API'),
+  apiClientKey,
+  { messageKey: 'RATE_LIMIT.API_EXCEEDED' }
+);
 
 /**
  * FAILED login attempts per IP (backstop against password spraying; the

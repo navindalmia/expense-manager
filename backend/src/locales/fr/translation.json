@@ -6,7 +6,9 @@
     "RATE_LIMIT": {
     "EXCEEDED": "Trop de requêtes. Veuillez réessayer plus tard.",
     "EXCEEDED_one": "Trop de tentatives depuis votre réseau. Veuillez réessayer dans {{count}} minute.",
-    "EXCEEDED_other": "Trop de tentatives depuis votre réseau. Veuillez réessayer dans {{count}} minutes."
+    "EXCEEDED_other": "Trop de tentatives depuis votre réseau. Veuillez réessayer dans {{count}} minutes.",
+    "API_EXCEEDED_one": "Trop de requêtes. Veuillez réessayer dans {{count}} minute.",
+    "API_EXCEEDED_other": "Trop de requêtes. Veuillez réessayer dans {{count}} minutes."
   },
   "AUTH": {
     "ACCOUNT_LOCKED_one": "Trop de tentatives de connexion échouées. Votre compte est verrouillé. Veuillez réessayer dans {{count}} minute.",
