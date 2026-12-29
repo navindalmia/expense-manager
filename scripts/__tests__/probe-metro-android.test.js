@@ -31,6 +31,12 @@ test('probe passes on the first attempt without re-running adb reverse', () => {
   assert.doesNotMatch(calls, /reverse/);
 });
 
+test('probe reaches Metro through adb reverse, not the emulator network', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'probe-metro-android.sh'), 'utf8');
+  assert.match(src, /http:\/\/localhost:8081\/status/);
+  assert.doesNotMatch(src, /(curl|nc)[^\n]*10\.0\.2\.2/);
+});
+
 test('probe passes after a retry and re-runs adb reverse', () => {
   const { res, calls } = probe(3);
   assert.equal(res.status, 0);
