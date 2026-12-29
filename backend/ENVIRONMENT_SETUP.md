@@ -88,17 +88,11 @@ az functionapp config appsettings set \
 **"Email not sending"**
 - Check: Is `.env.local` loaded? (See server logs)
 - Check: `SENDGRID_API_KEY` present in `.env.local`?
-- Check: `NODE_ENV` is development for Ethereal fallback
 
 **"New machine, don't know what variables needed"**
 - Copy `.env.example` → `.env.local`
 - Fill in values
 - Ask team for SendGrid key if needed
-
-**"Want to switch from SendGrid to Ethereal for testing"**
-- Edit `.env.local`: Remove `SENDGRID_API_KEY`
-- Add `ETHEREAL_USER` and `ETHEREAL_PASS`
-- Restart backend
 
 ---
 
