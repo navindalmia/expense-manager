@@ -192,7 +192,7 @@ const CLI = path.join(__dirname, '..', 'principles-check.js');
 test('P5 validation is bound to the handler body: JSON.parse or a neighbouring parse does not count', () => {
   const src = (body) => (p) => (p.endsWith('gController.ts') ? body : "import * as gController from '../controllers/gController';");
   const route = "router.post('/', authMiddleware, gController.make);\n";
-  const bad1 = { ...ctx, readFile: src('export const make = async () => { JSON.parse(x); };\nexport const other = async () => { S.parse(y); };') };
+  const bad1 = { ...ctx, readFile: src('export const make = async () => { JSON.parse(x); };\nexport const other = async () => { createSchema.parse(y); };') };
   assert.deepEqual(rules('backend/src/routes/g.ts', route, bad1), ['P5-route-validation']);
   const good = { ...ctx, readFile: src('export const make = async () => { createSchema.parse(req.body); };') };
   assert.deepEqual(rules('backend/src/routes/g.ts', route, good), []);
@@ -342,3 +342,87 @@ test('report table escapes backslashes before pipes', () => {
 });
 
 // Covers CodeQL alert #88; kept here because principles-check is a CI helper script.
+// ---------- round-3 hardening ----------
+
+test('stripComments is regex-literal aware: /* inside a regex does not blank the rest of the file', () => {
+  const src = "const re = /\\/*$/;\nconsole.log('after');\n";
+  assert.deepEqual(rules('backend/src/a.ts', src), ['P3-console']);
+  assert.deepEqual(rules('backend/src/a.ts', 'const half = a / b; // c\nconsole.log(1);\n'), ['P3-console']);
+});
+
+test('P6 brace counting ignores braces inside strings', () => {
+  const body = Array.from({ length: 85 }, (_, i) => `  const v${i} = "}";`).join('\n');
+  const f = pc.scanFile('backend/src/s.ts', `export function huge() {\n${body}\n}\n`, ctx);
+  assert.equal(f.filter((x) => x.rule === 'P6-func-size').length, 1);
+});
+
+test('plain .js source under src is scanned', () => {
+  assert.deepEqual(rules('backend/src/a.js', 'console.log(1);\n'), ['P3-console']);
+});
+
+test('P5 file-level auth is only a pathless auth middleware; authLimiter or a path-scoped use does not cover later routes', () => {
+  const f = 'backend/src/routes/g.ts';
+  assert.deepEqual(rules(f, "router.use(authLimiter);\nrouter.get('/x', c.x);\n"), ['P5-route-auth']);
+  assert.deepEqual(rules(f, "router.use('/admin', authMiddleware);\nrouter.get('/x', c.x);\n"), ['P5-route-auth']);
+});
+
+test('P5 file-level limiter satisfies the rate-limit rule for auth-type routes', () => {
+  const f = 'backend/src/routes/authRoutes.ts';
+  assert.deepEqual(rules(f, "router.use(authLimiter);\nrouter.post('/login', validate(s), authMiddleware, c.login);\n"), []);
+});
+
+test('P5 validation ignores a commented-out parse in the controller', () => {
+  const readFile = (p) => (p.endsWith('gController.ts') ? 'export const make = async () => {\n  // createSchema.parse(req.body);\n};' : "import * as gController from '../controllers/gController';");
+  assert.deepEqual(rules('backend/src/routes/g.ts', "router.post('/', authMiddleware, gController.make);\n", { ...ctx, readFile }), ['P5-route-validation']);
+});
+
+test('a changed file with a non-ASCII name is scanned, not silently skipped', () => {
+  const { w, check } = makeRepo();
+  w('backend/src/lib/caf\u00e9.ts', 'console.log(1);\n');
+  const r = check();
+  assert.ok(r.findings.some((f) => f.rule === 'P3-console' && f.file.includes('caf')), JSON.stringify(r.findings));
+});
+
+test('P8: a new service accompanied by a test in the same diff passes', () => {
+  const { w, check } = makeRepo();
+  w('backend/src/services/newThing.ts', 'export const newThing = (): number => 1;\n');
+  w('backend/src/__tests__/newThing.test.ts', "import { newThing } from '../services/newThing';\nit('x', () => { expect(newThing()).toBe(1); });\n");
+  assert.equal(check().ok, true);
+});
+
+test('allowlist growth is detected in every list', () => {
+  for (const list of ['publicRoutes', 'unvalidatedRoutes', 'unlimitedRoutes']) {
+    const { dir, w, check } = makeRepo();
+    fs.writeFileSync(path.join(dir, 'scripts/principles-allowlist.json'), JSON.stringify({ publicRoutes: [], unvalidatedRoutes: [], unlimitedRoutes: [] }));
+    w('scripts/principles-allowlist.json', JSON.stringify({ [list]: ['gRoutes.ts POST /x'] }));
+    assert.deepEqual(check().findings.map((f) => f.rule), ['ALLOWLIST-RAISED'], list);
+  }
+});
+
+test('the PR that introduces the baseline bootstraps from its own copy and says so', () => {
+  const { dir, run } = makeRepo();
+  run('rm', '-q', '-f', 'scripts/principles-baseline.json'); run('commit', '-q', '-m', 'drop baseline');
+  run('branch', '-f', 'baseref', 'feat');
+  const gen = spawnSync('node', [CLI, '--cwd', dir, '--update-baseline'], { encoding: 'utf8' });
+  assert.equal(gen.status, 0);
+  run('add', '-A'); run('commit', '-q', '-m', 'introduce baseline');
+  const r = pc.evaluate(pc.makeIo(dir, 'baseref'), { skipJscpd: true });
+  assert.equal(r.ok, true, JSON.stringify(r.findings));
+  assert.match(r.baselineSource, /bootstrap/);
+});
+
+test('P6 stale baseline: a function shrunk at the base without a refresh cannot be regrown to the old size', () => {
+  const body = (n) => Array.from({ length: n }, (_, i) => `  const v${i} = ${i};`).join('\n');
+  const mk = (n) => `export function huge(): void {\n${body(n)}\n}\n`;
+  const t = makeRepo();
+  t.w('backend/src/lib/big.ts', mk(95));
+  const ctxR = { cfg, keys: new Set(), allowlist: {}, readFile: (p) => { try { return fs.readFileSync(path.join(t.dir, p), 'utf8'); } catch (_) { return null; } } };
+  t.run('add', '-A');
+  t.w('scripts/principles-baseline.json', JSON.stringify(pc.computeBaseline(pc.makeIo(t.dir, 'HEAD'), cfg, ctxR)));
+  t.run('add', '-A'); t.run('commit', '-q', '-m', 'oversized + baseline'); t.run('branch', '-f', 'baseref', 'feat');
+  t.w('backend/src/lib/big.ts', mk(85));
+  assert.equal(t.check('shrink without refresh').ok, true);
+  t.run('branch', '-f', 'baseref', 'feat');
+  t.w('backend/src/lib/big.ts', mk(95));
+  assert.ok(t.check('regrow').findings.some((f) => f.rule === 'P6-func-size'));
+});
