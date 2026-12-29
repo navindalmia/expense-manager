@@ -7,7 +7,8 @@
 
 import { useState, useEffect } from 'react';
 import { getExpenseById, type Expense } from '../../../services/expenseService';
-import { getCategories, type Category } from '../../../services/categoryService';
+import type { Category } from '../../../services/categoryService';
+import { useCategories, type UseCategoriesReturn } from './useCategories';
 import { getLabels, type Label } from '../../../services/labelService';
 import { getThemes, type Theme } from '../../../services/themeService';
 import { getGroup } from '../../../services/groupService';
@@ -28,6 +29,11 @@ interface UseExpenseDataReturn {
   groupMembers: GroupMember[];
   loading: boolean;
   error: string | null;
+  /** True only in CREATE mode when the category fetch failed (EDIT mode degrades silently). */
+  categoriesError: boolean;
+  retryCategories: UseCategoriesReturn['retryCategories'];
+  knownCategories: Category[];
+  refreshCategories: UseCategoriesReturn['refreshCategories'];
 }
 
 /**
@@ -41,12 +47,12 @@ interface UseExpenseDataReturn {
  */
 export function useExpenseData(expenseId: number | null | undefined, groupId: number): UseExpenseDataReturn {
   const [expense, setExpense] = useState<Expense | null>(null);
-  const [categories, setCategories] = useState<Category[]>([]);
   const [labels, setLabels] = useState<Label[]>([]);
   const [themes, setThemes] = useState<Theme[]>([]);
   const [groupMembers, setGroupMembers] = useState<GroupMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const { loadCategories, applyLoad, ...categoryState } = useCategories(groupId);
 
   useEffect(() => {
     const fetchAllData = async () => {
@@ -58,9 +64,12 @@ export function useExpenseData(expenseId: number | null | undefined, groupId: nu
         const expensePromise = expenseId ? getExpenseById(expenseId) : Promise.resolve(null);
 
         // ✅ Fetch all data sources IN PARALLEL
-        const [fetchedExpense, fetchedCategories, fetchedLabels, fetchedThemes, group] = await Promise.all([
+        const [fetchedExpense, categoryLoad, fetchedLabels, fetchedThemes, group] = await Promise.all([
           expensePromise,
-          getCategories(),
+          // EDIT mode: the expense's embedded category still renders and saves, so a failed
+          // load (e.g. 403/404 on groupId) must not block the form. CREATE mode has no
+          // embedded category, so the failure is surfaced (categoriesError) with a retry.
+          loadCategories(),
           getLabels(),
           // Theme is an optional tag -- a failed theme load must not block the whole form.
           getThemes().catch((themeError: unknown): Theme[] => {
@@ -73,22 +82,17 @@ export function useExpenseData(expenseId: number | null | undefined, groupId: nu
         // ✅ ATOMIC UPDATE: Set all at once, then set loading=false
         // For CREATE mode: expense will be null
         setExpense(fetchedExpense);
-        setCategories(fetchedCategories);
+        applyLoad(categoryLoad, !expenseId);
         setLabels(fetchedLabels);
         setThemes(fetchedThemes);
         setGroupMembers(group.members);
         setLoading(false);
 
-        // DEBUG: Log paidBy details
-        if (fetchedExpense) {
-          console.log(`💳 EditExpenseScreen loaded expense "${fetchedExpense.title}" - paidById: ${fetchedExpense.paidById}, paidBy.id: ${fetchedExpense.paidBy?.id}, paidBy.name: ${fetchedExpense.paidBy?.name}`);
-        }
-
-        logger.info('Expense data loaded successfully', {
+        logger.info('Expense data loaded', {
           screen: 'EditExpenseScreen',
           expenseId,
           groupId,
-          categoryCount: fetchedCategories.length,
+          ...(categoryLoad.failed ? { categoriesFailed: true } : { categoryCount: categoryLoad.categories.length }),
           memberCount: group.members.length,
         });
       } catch (err) {
@@ -106,7 +110,7 @@ export function useExpenseData(expenseId: number | null | undefined, groupId: nu
     };
 
     fetchAllData();
-  }, [expenseId, groupId]);
+  }, [expenseId, groupId, loadCategories, applyLoad]);
 
-  return { expense, categories, labels, themes, groupMembers, loading, error };
+  return { expense, labels, themes, groupMembers, loading, error, ...categoryState };
 }

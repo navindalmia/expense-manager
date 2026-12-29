@@ -45,9 +45,13 @@ Staging runs `migrate:deploy && seed && start`, the same as production, to rehea
 
 ## Notes
 
-- The smoke job polls the host root (`STAGING_API_URL` minus `/api`, via `scripts/staging-health-url.js`). `/api/internal/*` is only mounted when `NODE_ENV !== 'production'`, so it is a 404 on staging.
+- The smoke job polls the host root (`STAGING_API_URL` minus `/api`, via `scripts/staging-health-url.js`). `/api/internal/*` is only mounted when `NODE_ENV !== 'production'` and `ENABLE_INTERNAL_ROUTES=true`, so it is a 404 on staging.
 - The prerelease GitHub Release (`staging-YYYYMMDD-<sha7>`) and job summary use `node scripts/eas-release-notes.js --list <before> <head>`. Promotion PRs use `.github/PULL_REQUEST_TEMPLATE/promotion.md` (append `?template=promotion.md` to the compare URL).
 - The master-side release (`vYYYY.MM.DD-N` GitHub Release) from the plan's phase 4 is not implemented here.
+
+## Client-IP diagnostics (temporary)
+
+To see how the client IP reaches the app behind Cloudflare + Render (e.g. the IP login limiter not blocking): in Render, Environment, add `LOG_CLIENT_IP_DIAGNOSTICS=true` and restart. Each `POST /api/auth/login` and `/signup` then prints one `[CLIENT_IP_DIAG]` JSON line in Logs with `ip`, `ips`, `xForwardedFor`, `cfConnectingIp`, `xRealIp`, `trustProxy` and `remoteAddress` (header values cut at 200 chars; no bodies, emails, tokens or cookies). Compare `ip` with the real client address to pick the right `TRUST_PROXY` hop count. When done, delete the variable (or set it to anything but `true`) and restart. It is off by default and is not in `render.yaml`.
 
 ## Production deploy verification (`PROD_API_URL`)
 
@@ -61,3 +65,9 @@ Set repository variable `PROD_API_URL` (Settings > Secrets and variables > Actio
 Variables) to `https://expense-manager-udoo.onrender.com/api`. If it is unset, the
 health check is skipped with a `::warning::` and the job still passes; the wait-for-live
 step always runs.
+
+## Rate limiting and client IP
+
+- Login limiter (`RATE_LIMIT_LOGIN_*`, default 30 failed logins / 15 min per IP) counts only failed logins; successful logins never consume it. The per-account lockout is the primary brute-force control. Other limiters count every request.
+- Client IP = Express `req.ip` from `TRUST_PROXY` hops (validated 0-10; staging currently `2`). `CLIENT_IP_SOURCE=cf-connecting-ip` opts in to Cloudflare's header and is safe only if the origin is reachable solely through Cloudflare. Pick values from measured data (env-gated client-IP diagnostic logging, `middlewares/clientIpDiagnostics.ts`), not guesses.
+- The store is in memory: counters reset on restart, deploy or free-tier sleep. Move it to Redis before running more than one instance.
