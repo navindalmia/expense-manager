@@ -131,8 +131,16 @@ function ManageRow<T extends MasterDataRow>({
   );
 }
 
+interface FocusedRows<T> {
+  rows: T[];
+  setRows: React.Dispatch<React.SetStateAction<T[]>>;
+  loading: boolean;
+  error: string | null;
+  reload: () => Promise<void>;
+}
+
 /** Rows plus load state. Only the first load shows the spinner or error; a refocus refresh is silent. */
-function useFocusedRows<T>(load: () => Promise<T[]>, screen: string) {
+function useFocusedRows<T>(load: () => Promise<T[]>, screen: string): FocusedRows<T> {
   const [rows, setRows] = useState<T[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

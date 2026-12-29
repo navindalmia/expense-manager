@@ -124,3 +124,46 @@ test('only the owner manages a category, and a rename reaches the other member (
   await ownerContext.close();
   await hostContext.close();
 });
+
+test('a disabled category stops being offered until the owner enables it again (issue #214)', async ({
+  browser,
+  request,
+}) => {
+  const runId = Date.now();
+  const ownerEmail = `e2e-toggle-${runId}@test.com`;
+  const signup = await postData(request, '/auth/signup', {
+    email: ownerEmail,
+    password: PASSWORD,
+    name: 'Toggle Owner',
+  });
+  const owner: Session = { token: signup.token, id: signup.user.id };
+  const category = await postData(request, '/categories', { label: `Squash ${runId}` }, owner);
+
+  const offeredIds = async (): Promise<number[]> => {
+    const response = await request.get(`${API_BASE_URL}/categories`, { headers: auth(owner) });
+    expect(response.ok()).toBe(true);
+    const body: { data: { id: number }[] } = await response.json();
+    return body.data.map((c) => c.id);
+  };
+
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await openManageCategories(page, ownerEmail);
+  const tag = page.getByTestId(`manage-categories-disabled-tag-${category.id}`);
+
+  await page.getByTestId(`manage-categories-disable-${category.id}`).click();
+  await expect(tag).toBeVisible();
+  await expect.poll(offeredIds).not.toContain(category.id);
+
+  // Leave and reopen: the disabled row is still listed, so it can be enabled.
+  await page.goto('/');
+  await page.getByTestId('home-menu-button').click();
+  await page.getByTestId('home-menu-categories').click();
+  await expect(tag).toBeVisible({ timeout: 10000 });
+
+  await page.getByTestId(`manage-categories-enable-${category.id}`).click();
+  await expect(tag).toHaveCount(0);
+  await expect.poll(offeredIds).toContain(category.id);
+
+  await context.close();
+});
