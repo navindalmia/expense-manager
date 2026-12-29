@@ -9,5 +9,8 @@ appId: com.navindalmia.expensemanager
     text: "Rename Category"
 - assertVisible:
     id: "manage-categories-rename-input"
-- hideKeyboard
+# Not hideKeyboard: on Android it acts as Back and closes the modal. Enter only blurs this input.
+- pressKey: Enter
+- assertVisible:
+    text: "Rename Category"
 - assertScreenshot: "manage-categories-rename-modal-screen"
