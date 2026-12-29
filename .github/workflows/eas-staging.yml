@@ -45,13 +45,12 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - uses: expo/expo-github-action@v9
+      - uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # 9.0.3
         with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
+          eas-version: 28.5.0
       - name: Install dependencies
         working-directory: frontend
-        run: npm install --legacy-peer-deps
+        run: npm ci --legacy-peer-deps
       - name: TypeScript check
         working-directory: frontend
         run: npx tsc --noEmit
@@ -84,7 +83,7 @@ jobs:
           EXPO_PUBLIC_API_BASE_URL: ${{ vars.STAGING_API_URL }}
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
-          npx eas-cli update --branch staging --message "$RELEASE_NOTES" --non-interactive --json > "$RUNNER_TEMP/eas-update.json"
+          eas update --branch staging --message "$RELEASE_NOTES" --non-interactive --json > "$RUNNER_TEMP/eas-update.json"
           cat "$RUNNER_TEMP/eas-update.json"
           GROUP="$(node ../scripts/eas-release-notes.js --update-group "$RUNNER_TEMP/eas-update.json")"
           echo "group=$GROUP" >> "$GITHUB_OUTPUT"
@@ -147,13 +146,12 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - uses: expo/expo-github-action@v9
+      - uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # 9.0.3
         with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
+          eas-version: 28.5.0
       - name: Install dependencies
         working-directory: frontend
-        run: npm install --legacy-peer-deps
+        run: npm ci --legacy-peer-deps
       - name: Fail if the staging profile still has a placeholder URL
         run: node scripts/check-staging-config.js frontend/eas.json
       - name: Build Android (staging profile)
@@ -161,7 +159,7 @@ jobs:
         env:
           HEAD_SHA: ${{ github.sha }}
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: npx eas-cli build --platform android --profile staging --non-interactive --no-wait --message "Staging build ${HEAD_SHA::7}"
+        run: eas build --platform android --profile staging --non-interactive --no-wait --message "Staging build ${HEAD_SHA::7}"
 
   # Prerelease GitHub Release "staging-YYYYMMDD-<sha7>" with the same notes.
   prerelease:
