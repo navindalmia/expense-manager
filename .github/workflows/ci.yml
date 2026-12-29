@@ -804,8 +804,6 @@ jobs:
             adb reverse tcp:8081 tcp:8081 &&
             adb reverse tcp:4000 tcp:4000 &&
             adb shell setprop metro.host 127.0.0.1 &&
-            adb shell svc wifi disable &&
-            adb shell svc data disable &&
             bash ../scripts/probe-metro-android.sh &&
             bash ../scripts/run-maestro-ci.sh;
             code=$?;
