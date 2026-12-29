@@ -9,7 +9,8 @@
   },
   "AUTH": {
     "ACCOUNT_LOCKED_one": "Too many failed login attempts. Your account is locked. Please try again in {{count}} minute.",
-    "ACCOUNT_LOCKED_other": "Too many failed login attempts. Your account is locked. Please try again in {{count}} minutes."
+    "ACCOUNT_LOCKED_other": "Too many failed login attempts. Your account is locked. Please try again in {{count}} minutes.",
+    "ACCOUNT_INACTIVE": "This account has been deactivated."
   },
   "VALIDATION": {
     "ERROR": "Validation failed. Please check your input.",

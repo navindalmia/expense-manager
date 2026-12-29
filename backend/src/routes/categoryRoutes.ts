@@ -19,15 +19,15 @@
 
 import { Router } from 'express';
 import * as categoryController from '../controllers/categoryController';
-import { authMiddleware } from '../middlewares/authMiddleware';
+import { authenticate } from '../middlewares/activeAccountMiddleware';
 
 const router = Router();
 
-router.get('/', authMiddleware, categoryController.getCategories);
-router.get('/usage', authMiddleware, categoryController.getCategoryUsage);
-router.post('/', authMiddleware, categoryController.createCategory);
-router.patch('/:id', authMiddleware, categoryController.renameCategory);
-router.patch('/:id/disable', authMiddleware, categoryController.disableCategory);
-router.patch('/:id/enable', authMiddleware, categoryController.enableCategory);
+router.get('/', authenticate, categoryController.getCategories);
+router.get('/usage', authenticate, categoryController.getCategoryUsage);
+router.post('/', authenticate, categoryController.createCategory);
+router.patch('/:id', authenticate, categoryController.renameCategory);
+router.patch('/:id/disable', authenticate, categoryController.disableCategory);
+router.patch('/:id/enable', authenticate, categoryController.enableCategory);
 
 export default router;

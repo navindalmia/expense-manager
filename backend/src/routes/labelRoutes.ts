@@ -9,15 +9,15 @@
 
 import { Router } from 'express';
 import * as labelController from '../controllers/labelController';
-import { authMiddleware } from '../middlewares/authMiddleware';
+import { authenticate } from '../middlewares/activeAccountMiddleware';
 
 const router = Router();
 
-router.get('/', authMiddleware, labelController.getLabels);
-router.get('/totals', authMiddleware, labelController.getLabelTotals);
-router.post('/', authMiddleware, labelController.createLabel);
-router.patch('/:id', authMiddleware, labelController.renameLabel);
-router.patch('/:id/disable', authMiddleware, labelController.disableLabel);
-router.patch('/:id/enable', authMiddleware, labelController.enableLabel);
+router.get('/', authenticate, labelController.getLabels);
+router.get('/totals', authenticate, labelController.getLabelTotals);
+router.post('/', authenticate, labelController.createLabel);
+router.patch('/:id', authenticate, labelController.renameLabel);
+router.patch('/:id/disable', authenticate, labelController.disableLabel);
+router.patch('/:id/enable', authenticate, labelController.enableLabel);
 
 export default router;
