@@ -87,4 +87,23 @@ describe('errorHandler', () => {
 
     expect(next).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['en', 1, 'Too many attempts from your network. Please try again in 1 minute.'],
+    ['en', 15, 'Too many attempts from your network. Please try again in 15 minutes.'],
+    ['fr', 1, 'Trop de tentatives depuis votre réseau. Veuillez réessayer dans 1 minute.'],
+    ['fr', 15, 'Trop de tentatives depuis votre réseau. Veuillez réessayer dans 15 minutes.'],
+  ])('should render the rate-limit message in %s for %d minute(s)', (language, minutes, expected) => {
+    const error = new AppError('RATE_LIMIT.EXCEEDED', 429, 'RATE_LIMIT_EXCEEDED', { retryAfter: minutes * 60, retryAfterMinutes: minutes });
+
+    errorHandler(error, { language } as unknown as Request, res as Response, next);
+
+    expect(jsonData.error).toBe(expected);
+  });
+
+  it('should fall back to the generic rate-limit message when no minutes are supplied', () => {
+    errorHandler(new AppError('RATE_LIMIT.EXCEEDED', 429), req as Request, res as Response, next);
+
+    expect(jsonData.error).toBe('Too many requests. Please try again later.');
+  });
 });

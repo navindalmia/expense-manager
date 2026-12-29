@@ -106,6 +106,35 @@ jobs:
         env:
           BEFORE_SHA: ${{ github.event.before }}
 
+  # Principles ratchet: fails only on NEW violations a PR introduces (any, raw Error, console.*, hardcoded JSX strings,
+  # unauthenticated/unvalidated routes, growth of big functions/files, duplicated blocks, untested new services).
+  # Existing debt is frozen in scripts/principles-baseline.json. No database, no secrets. Named like an advisory
+  # check but a normal failing job, so the owner can mark "principles-check" as required in branch protection.
+  principles-check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Fetch PR base
+        run: git fetch --no-tags origin "$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+      - name: Principles ratchet (new violations only)
+        run: node scripts/principles-check.js --base "origin/$BASE_REF" --require-jscpd --json principles-result.json
+        env:
+          BASE_REF: ${{ github.base_ref }}
+      - name: Markdown report
+        if: always()
+        run: node scripts/principles-check.js --base "origin/$BASE_REF" --report --skip-jscpd >> "$GITHUB_STEP_SUMMARY" || true
+        env:
+          BASE_REF: ${{ github.base_ref }}
+
   # Regression pack, part 2 (real browser + real backend + real Postgres): e2e/regression/*.spec.ts.
   e2e-regression:
     runs-on: ubuntu-latest
@@ -130,6 +159,9 @@ jobs:
       JWT_SECRET: ci-only-throwaway-jwt-secret-at-least-32-characters
       JWT_EXPIRES_IN: 24h
       NODE_ENV: development
+      # E2E signs up / logs in many users from one IP; per-IP limiters would throttle it.
+      # Honoured only outside NODE_ENV=production.
+      RATE_LIMIT_DISABLED: 'true'
       PORT: 4000
       APP_FRONTEND_URL: http://localhost:8081
       APP_SCHEME: expensemanager://
@@ -155,6 +187,12 @@ jobs:
           npx prisma generate
           npm run migrate:deploy
           npm run seed
+      # Real-Postgres check of the atomic lockout statement (opt-in test; the fake used by unit tests cannot prove the SQL).
+      - name: Lockout SQL integration test (real Postgres)
+        working-directory: backend
+        run: npx jest src/__tests__/integration
+        env:
+          LOCKOUT_IT_DATABASE_URL: postgresql://ci:ci@localhost:5432/expense_manager_e2e?schema=public
       - name: Start backend on :4000
         working-directory: backend
         run: |
@@ -334,6 +372,18 @@ jobs:
           node-version: "20"
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
+      # Pin the JDK: ubuntu-latest's default moved to JDK 25, which the
+      # Gradle/Groovy in RN 0.81 / Expo SDK 54 cannot parse ("Unsupported
+      # class file major version 69"). RN 0.81 and Expo SDK 54 docs require 17.
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5.2.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Log Java version
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME"
+          java -version
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm install --legacy-peer-deps
@@ -422,6 +472,9 @@ jobs:
       JWT_SECRET: ci-e2e-test-secret-key-not-for-production-use-only-32chars
       JWT_EXPIRES_IN: 24h
       NODE_ENV: development
+      # E2E signs up / logs in many users from one IP; per-IP limiters would throttle it.
+      # Honoured only outside NODE_ENV=production.
+      RATE_LIMIT_DISABLED: 'true'
       APP_FRONTEND_URL: http://localhost:8081
       APP_SCHEME: expensemanager://
       APP_NAME: Expense Manager
@@ -844,6 +897,9 @@ jobs:
       JWT_SECRET: ci-e2e-test-secret-key-not-for-production-use-only-32chars
       JWT_EXPIRES_IN: 24h
       NODE_ENV: development
+      # E2E signs up / logs in many users from one IP; per-IP limiters would throttle it.
+      # Honoured only outside NODE_ENV=production.
+      RATE_LIMIT_DISABLED: 'true'
       APP_FRONTEND_URL: http://localhost:8081
       APP_SCHEME: expensemanager://
       APP_NAME: Expense Manager

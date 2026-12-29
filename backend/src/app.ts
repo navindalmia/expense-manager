@@ -1,6 +1,7 @@
 // src/app.ts
 import express from "express";
 import cors from "cors";
+import helmet from "helmet";
 import expenseRoutes from "./routes/expenseRoutes";
 import groupRoutes from "./routes/groupRoutes";
 import authRoutes from "./routes/authRoutes";
@@ -11,12 +12,21 @@ import labelRoutes from "./routes/labelRoutes";
 import internalRoutes from "./routes/internalRoutes"; // Internal/test endpoints
 import { errorHandler } from "./middlewares/errorHandler"; 
 import { i18nMiddleware } from "./middlewares/i18nMiddleware";
+import { buildCorsOptions } from "./config/cors";
+import { areInternalRoutesEnabled } from "./config/env";
+import { resolveTrustProxy } from "./config/clientIp";
 import "./types/express"; // Import JWT type extensions
 
 const app = express();
 
+// Trust proxy: the number of reverse proxies in front of the app (Render, and
+// Cloudflare if present). Validated in config/clientIp.ts; default is 1 hop in
+// production and 0 elsewhere so a client cannot spoof X-Forwarded-For.
+app.set("trust proxy", resolveTrustProxy());
+
 // Middleware
-app.use(cors());
+app.use(helmet());
+app.use(cors(buildCorsOptions()));
 app.use(express.json());
 app.use(i18nMiddleware); // Language detection middleware added here
 
@@ -29,8 +39,8 @@ app.use("/api/currencies", currencyRoutes);
 app.use("/api/themes", themeRoutes);
 app.use("/api/labels", labelRoutes);
 
-// Internal/Test routes (only in development mode)
-if (process.env.NODE_ENV !== 'production') {
+// Internal/Test routes: non-production AND explicit ENABLE_INTERNAL_ROUTES=true
+if (areInternalRoutesEnabled()) {
   app.use("/api/internal", internalRoutes);
 }
 

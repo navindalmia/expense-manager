@@ -1,0 +1,37 @@
+name: E2E gate
+
+# A PR that changes UI code must add or change a browser (Playwright) or Android (Maestro) test.
+# Commit-message trailers do not waive this; only the `e2e-exempt` label (repo owner) does.
+# The label waives the WHOLE PR, including commits pushed after it was added.
+# Separate from ci.yml so label changes re-run it without the emulator-heavy CI.
+# Binding only once the owner marks "e2e-gate" as a required check in branch protection.
+on:
+  pull_request:
+    branches: [master, staging]
+    # edited: a retargeted PR must be re-evaluated against its new base.
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  e2e-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+      # PR fields go through env, never interpolated into run:.
+      - name: UI changes need a browser or Android test
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_REF: ${{ github.base_ref }}
+          PR_HEAD_REF: ${{ github.head_ref }}
+          PR_LABELS: ${{ toJson(github.event.pull_request.labels.*.name) }}
+        run: node scripts/e2e-gate.js "$BASE_SHA" "$HEAD_SHA"

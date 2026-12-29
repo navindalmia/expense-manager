@@ -27,6 +27,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { KeyboardInsetView } from '../hooks/useKeyboardInset';
 import { getErrorMessage } from '../utils/errorHandler';
+import NameInput from './NameInput';
 
 export interface TypeAheadItem {
   id: number;
@@ -162,7 +163,7 @@ export default function TypeAheadDropdown({
                     <Text style={styles.backText}>‹ Back</Text>
                   </TouchableOpacity>
                 </View>
-                <TextInput
+                <NameInput
                   style={styles.createInput}
                   value={newName}
                   onChangeText={(text) => {

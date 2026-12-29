@@ -3,8 +3,18 @@
     "INTERNAL_SERVER_ERROR": "Erreur interne du serveur.",
     "UNKNOWN_ERROR": "Une erreur inconnue s'est produite."
   },
-    "VALIDATION": {
-    "ERROR": "La validation a échoué. Veuillez vérifier vos données."
+    "RATE_LIMIT": {
+    "EXCEEDED": "Trop de requêtes. Veuillez réessayer plus tard.",
+    "EXCEEDED_one": "Trop de tentatives depuis votre réseau. Veuillez réessayer dans {{count}} minute.",
+    "EXCEEDED_other": "Trop de tentatives depuis votre réseau. Veuillez réessayer dans {{count}} minutes."
+  },
+  "AUTH": {
+    "ACCOUNT_LOCKED_one": "Trop de tentatives de connexion échouées. Votre compte est verrouillé. Veuillez réessayer dans {{count}} minute.",
+    "ACCOUNT_LOCKED_other": "Trop de tentatives de connexion échouées. Votre compte est verrouillé. Veuillez réessayer dans {{count}} minutes."
+  },
+  "VALIDATION": {
+    "ERROR": "La validation a échoué. Veuillez vérifier vos données.",
+    "NO_EMOJI": "Les emojis ne sont pas autorisés dans les noms."
   },
   "EXPENSE": {
     "SPLIT_SUM_MISMATCH": "La somme des montants ne correspond pas au total.",
@@ -25,7 +35,8 @@
     "NOT_FOUND": "Catégorie non trouvée.",
     "LABEL_REQUIRED": "Le libellé de la catégorie est requis.",
     "ALREADY_DISABLED": "La catégorie est déjà désactivée.",
-    "NOT_OWNER": "Vous ne pouvez désactiver qu'une catégorie que vous avez créée."
+    "NOT_OWNER": "Vous ne pouvez désactiver qu'une catégorie que vous avez créée.",
+    "CREATE_CONFLICT": "Impossible de créer la catégorie à cause d'une requête concurrente. Veuillez réessayer."
   },
   "THEME": {
     "NOT_FOUND": "Thème non trouvé.",
@@ -46,6 +57,7 @@
     "CREATION_FAILED": "Échec de la création du groupe.",
     "NOT_FOUND": "Groupe non trouvé.",
     "DELETE_UNAUTHORIZED": "Seul le créateur du groupe peut le supprimer.",
+    "ADD_MEMBER_UNAUTHORIZED": "Seul le créateur du groupe peut ajouter des membres.",
     "NOT_MEMBER": "Vous n'êtes pas membre de ce groupe.",
     "DELETE_FAILED": "Échec de la suppression du groupe."
   }

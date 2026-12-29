@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import prisma from '../lib/prisma';
 import { AppError } from '../errors/AppError';
 
 /**
@@ -44,6 +45,16 @@ export function assertGroupMember(group: GroupWithMembers, userId: number, group
   if (!isGroupMember(group, userId)) {
     throw new AppError('GROUP.NOT_MEMBER', 403, 'GROUP_UNAUTHORIZED', { groupId, userId });
   }
+}
+
+/** Fail closed unless the group is active and the caller, who named it, belongs to it. */
+export async function assertCallerInGroup(userId: number, groupId: number): Promise<void> {
+  const group = await prisma.group.findUnique({
+    where: { id: groupId },
+    select: { isActive: true, createdById: true, members: { select: { id: true } } },
+  });
+  assertGroupActive(group, groupId);
+  assertGroupMember(group, userId, groupId);
 }
 
 /**

@@ -2,8 +2,18 @@
   "GENERAL": {
     "INTERNAL_SERVER_ERROR": "Internal Server Error."
   },
-   "VALIDATION": {
-    "ERROR": "Validation failed. Please check your input."
+   "RATE_LIMIT": {
+    "EXCEEDED": "Too many requests. Please try again later.",
+    "EXCEEDED_one": "Too many attempts from your network. Please try again in {{count}} minute.",
+    "EXCEEDED_other": "Too many attempts from your network. Please try again in {{count}} minutes."
+  },
+  "AUTH": {
+    "ACCOUNT_LOCKED_one": "Too many failed login attempts. Your account is locked. Please try again in {{count}} minute.",
+    "ACCOUNT_LOCKED_other": "Too many failed login attempts. Your account is locked. Please try again in {{count}} minutes."
+  },
+  "VALIDATION": {
+    "ERROR": "Validation failed. Please check your input.",
+    "NO_EMOJI": "Emojis are not allowed in names."
   },
   "EXPENSE": {
     "SPLIT_SUM_MISMATCH": "Sum of split amounts must equal total amount.",
@@ -24,7 +34,8 @@
     "NOT_FOUND": "Category not found.",
     "LABEL_REQUIRED": "Category label is required.",
     "ALREADY_DISABLED": "Category is already disabled.",
-    "NOT_OWNER": "You can only disable a category you created."
+    "NOT_OWNER": "You can only disable a category you created.",
+    "CREATE_CONFLICT": "Could not create the category because of a conflicting request. Please try again."
   },
   "THEME": {
     "NOT_FOUND": "Theme not found.",
@@ -45,6 +56,7 @@
     "CREATION_FAILED": "Failed to create group.",
     "NOT_FOUND": "Group not found.",
     "DELETE_UNAUTHORIZED": "Only the group creator can delete this group.",
+    "ADD_MEMBER_UNAUTHORIZED": "Only the group creator can add members.",
     "NOT_MEMBER": "You are not a member of this group.",
     "DELETE_FAILED": "Failed to delete group."
   }

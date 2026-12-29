@@ -11,6 +11,7 @@ import { Currency, SplitType } from '@prisma/client';
 import { AppError } from '../../errors/AppError';
 import { accessibleGroupWhere } from '../groupGuards';
 import { SAFE_USER_SELECT } from '../../lib/safeUserSelect';
+import { CATEGORY_PUBLIC_SELECT } from '../categoryService';
 
 jest.mock('../../lib/prisma');
 jest.mock('../../utils/cleanData', () => ({
@@ -36,9 +37,9 @@ describe('ExpenseService', () => {
     });
 
     // createExpense verifies category and currency exist before writing
-    (prisma.category.findUnique as jest.Mock).mockImplementation(
+    (prisma.category.findFirst as jest.Mock).mockImplementation(
       ({ where }: { where: { id: number } }) =>
-        Promise.resolve({ id: where.id, code: 'FOOD', label: 'Food', userId: null })
+        Promise.resolve({ id: where.id, code: 'FOOD', label: 'Food', userId: null, isActive: true })
     );
     (prisma.currency.findUnique as jest.Mock).mockImplementation(
       ({ where }: { where: { code: string } }) =>
@@ -91,7 +92,7 @@ describe('ExpenseService', () => {
         where: { group: accessibleGroupWhere(1) },
         include: {
           paidBy: { select: SAFE_USER_SELECT },
-          category: true,
+          category: { select: CATEGORY_PUBLIC_SELECT },
           splitWith: { select: SAFE_USER_SELECT },
         },
       });
@@ -642,6 +643,22 @@ describe('ExpenseService', () => {
       (prisma.expense.update as jest.Mock).mockResolvedValue({ id: 1 });
     });
 
+    it('rejects mismatched AMOUNT shares on update with the same 400 key and code createExpense uses', async () => {
+      (prisma.expense.findUnique as jest.Mock).mockResolvedValue({
+        ...mockExistingExpense,
+        splitType: SplitType.AMOUNT,
+        splitAmount: [50, 50],
+        splitWith: [{ id: 1 }, { id: 2 }],
+      });
+
+      await expect(expenseService.updateExpense(1, 1, { splitAmount: [60, 30] })).rejects.toMatchObject({
+        statusCode: 400,
+        code: 'EXPENSE_SPLIT_INVALID',
+        messageKey: 'EXPENSE.SPLIT_SUM_MISMATCH',
+      });
+      expect(prisma.expense.update).not.toHaveBeenCalled();
+    });
+
     it('persists the recalculated splitAmount when only the total amount changes (regression: was silently dropped, leaving a stale split in the DB)', async () => {
       await expenseService.updateExpense(1, 1, { amount: 120 });
 
@@ -811,6 +828,7 @@ describe('ExpenseService', () => {
           title: 'Fuel',
           amount: 45,
           categoryId: 3,
+          category: { isActive: true },
           groupId: 2, // a different group than "the one currently being edited"
           splitWith: [{ id: 1 }, { id: 2 }],
         },
@@ -819,7 +837,7 @@ describe('ExpenseService', () => {
       const matches = await expenseService.findSimilarExpenses(1, 'Fuel');
 
       expect(matches).toEqual([
-        { expenseId: 10, title: 'Fuel', amount: 45, categoryId: 3, splitWithIds: [1, 2] },
+        { expenseId: 10, title: 'Fuel', amount: 45, categoryId: 3, category: { isActive: true }, splitWithIds: [1, 2] },
       ]);
     });
 
@@ -852,6 +870,7 @@ describe('ExpenseService', () => {
           title: 'Fuel',
           amount: 45.5,
           categoryId: 3,
+          category: { isActive: true },
           expenseDate: new Date('2026-01-01'),
           splitWith: [{ id: 1 }, { id: 5 }],
         },
@@ -864,6 +883,7 @@ describe('ExpenseService', () => {
         title: 'Fuel',
         amount: 45.5,
         categoryId: 3,
+        category: { isActive: true },
         splitWithIds: [1, 5],
       });
       expect(match).not.toHaveProperty('expenseDate');
@@ -876,9 +896,12 @@ describe('ExpenseService', () => {
 
       const suggestion = await expenseService.suggestCategoryForTitle(1, 'Gas station fill-up');
 
-      expect(suggestion).toEqual({ categoryId: 3, code: 'TRAVEL', source: 'keyword' });
+      expect(suggestion).toEqual({
+        categoryId: 3, code: 'TRAVEL', source: 'keyword', category: { id: 3, code: 'TRAVEL' },
+      });
       expect(prisma.category.findFirst).toHaveBeenCalledWith({
         where: { code: 'TRAVEL', isActive: true, OR: [{ userId: null }, { userId: 1 }] },
+        select: CATEGORY_PUBLIC_SELECT,
       });
     });
 
@@ -897,7 +920,9 @@ describe('ExpenseService', () => {
           match(1, 8), match(2, 7), match(3, 7),
         ]);
 
-        expect(suggestion).toEqual({ categoryId: 7, code: 'OTHER', source: 'history' });
+        expect(suggestion).toEqual({
+          categoryId: 7, code: 'OTHER', source: 'history', category: { id: 7, code: 'OTHER' },
+        });
         expect(prisma.category.findFirst).not.toHaveBeenCalled();
       });
 
@@ -918,7 +943,9 @@ describe('ExpenseService', () => {
 
         const suggestion = await expenseService.suggestCategoryForTitle(1, 'dinners', [match(1, 9)]);
 
-        expect(suggestion).toEqual({ categoryId: 2, code: 'FOOD', source: 'keyword' });
+        expect(suggestion).toEqual({
+          categoryId: 2, code: 'FOOD', source: 'keyword', category: { id: 2, code: 'FOOD' },
+        });
       });
     });
 
