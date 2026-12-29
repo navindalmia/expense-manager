@@ -1,7 +1,7 @@
 ---
 title: "e2e-mobile CI job: from a 6h hang to a trustworthy green run"
 date: 2026-09-01
-last_updated: 2026-10-02
+last_updated: 2026-12-12
 category: build-errors
 module: ci-e2e-mobile
 problem_type: build_error
@@ -102,7 +102,7 @@ Layered on in this order, all in `.github/workflows/ci.yml` and `maestro-flows/v
     Unlike solution points 7-8 (per-flow dismiss taps, plus CPU/GPU emulator-option tuning to reduce how often the dialog fires), this suppresses the dialog class at the OS-settings level unconditionally — it doesn't rely on anticipating every point a flow might hit it. Confirmed fixed in CI run `36238074160`: login succeeded where it had previously failed.
 
 13. **(2026-09-27, PR #85, merged 2026-10-02) Once login worked, 6 of the 9 `assertScreenshot` baselines under `maestro-flows/visual/*.png` failed at 79-93% similarity against the unchanged 95% threshold**, because those baselines had been captured on a local Mac emulator rather than CI's own Linux/Android emulator — a genuine, systematic rendering difference, not a flake. Two further, independent causes compounded this on the grown 9-flow suite: missing fixtures (some flows need a multi-member group, an `e2e-paidby45-group`, and a fixed expense date the CI seed step didn't create) and launch-latency flakiness (a field-visibility check firing before the field had actually rendered after a cold app launch). PR #85's fix, all four changes together:
-    - Regenerated the 6 affected baseline `.png` files by downloading a passing run's `maestro-debug-output` artifact (`gh run download`) and using its real CI-emulator screenshots as the new baselines — the other 3 (`login-screen`, `add-expense-screen`, `create-group-currency-picker-screen`) were confirmed already correct and left untouched.
+    - Regenerated the 6 affected baseline `.png` files by downloading the `maestro-debug-output` artifact (`gh run download`) of a run where that flow's `assertScreenshot` FAILED (a passing run does not keep the image, see the 2026-12-12 correction under the baseline extraction steps) and using its real CI-emulator screenshots as the new baselines — the other 3 (`login-screen`, `add-expense-screen`, `create-group-currency-picker-screen`) were confirmed already correct and left untouched.
     - Seeded the fixtures the grown suite's flows actually need: 3-member groups, an 8-member group, and a fixed `expenseDate` field instead of `date -u` (a wall-clock date would silently re-break the baselines over time — the same trap this doc's existing fixture step already guards against elsewhere).
     - Replaced a plain visibility check with `extendedWaitUntil` (30s) on the first post-login field and `scrollUntilVisible` for a save button, to absorb real cold-start latency instead of racing a fixed short wait.
     - Retimed the job's step/job timeouts from durations actually measured on real CI runs.
@@ -161,3 +161,36 @@ Baselines always come from the CI emulator, never a local AVD:
 1. `gh run download <run-id> -D /tmp/maestro` (all shards' `maestro-debug-output-*` artifacts).
 2. For each flow, take `<timestamp>/<flow>/screenshots/step-NNN-assertScreenshot.png` and copy it to `maestro-flows/visual/<name>.png`, where `<name>` is the string passed to `assertScreenshot:` in the flow (a flow can assert several screenshots).
 3. Commit as `test(e2e): add <flow> baseline`, push, and let the next CI run confirm the baselines compare green.
+
+**Correction (2026-12-12, observed on PR #205 / PR #209 runs): the `step-NNN-assertScreenshot.png` image only exists in the artifact of a run where that `assertScreenshot` FAILED.** In a run where the check passed (run `48400262607`, shard 4/4, passed), inside the downloaded CI artifact (paths below are inside the artifact, not in the repo) the flow folder held only `commands.json`, `manifest.json`, a `screen-hierarchy` folder and the `tapOnElement` step screenshots (which showed the login screen), and no `assertScreenshot` image and no diff. In the failing run before it (`48394918220`) the same folder held a `screenshots` file named `step-017-assertScreenshot` and an `assert-screenshot` diff image for the same step. So step 2 above works only after a failing comparison. To refresh a baseline when the current one still passes (for example a small restyle that stays above 95%): either take the image from the failing run that first exposed the layout change, or push a throwaway branch whose `maestro-flows/visual/<name>.png` is deliberately different so the check fails and uploads the real screenshot, view the image, then copy it over the baseline. Do not record baselines on a local AVD (different architecture and fonts, see point 13).
+
+**The 95% threshold hides small restyles (2026-12-12).** After the baseline was refreshed at the layout change (PR #205, baseline commit since squashed away), later style-only edits (a "Paid by" pill, a bold name, a capital letter) still compared green on every shard although the baseline no longer showed them, because only a few percent of pixels changed. A green visual check therefore proves "close enough to the last baseline", not "matches what the owner approved". Refresh the baseline from the final approved layout before merging a UI PR, or accept the drift knowingly (it was accepted on PR #205).
+
+**Emulator flakes (2026-12-12):** a shard that fails with the Metro probe (`adb reverse`/emulator) or Gradle `BUILD FAILED in 40s` plus the 25-minute action timeout, while the same commit passed on the PR, is the emulator/adb flake. Re-run only the failed jobs: `gh api -X POST repos/<owner>/<repo>/actions/runs/<run-id>/rerun-failed-jobs` (the `gh run rerun --failed` CLI call timed out once on a slow API connection; the API call returned `{}` and the shard passed on the second attempt).
+
+## Shared-APK topology and step budget (PR #129)
+
+The debug APK is now built once in `e2e-mobile-build` and shared with the four `e2e-mobile-shard` jobs through an artifact (retention 3 days so a re-run of a day-old run still finds it). Each shard boots an emulator, installs the prebuilt APK, warms the Metro bundle (`scripts/warm-metro-android.sh`, best effort, emits `::warning::` on every skip or failure) and runs its flows.
+
+- Emulator step cap is 20 min (was 25, briefly 15). Budget: emulator boot + wait-on (up to 120s) + warm-up (`curl -m 240`) + install + flows with up to 3 attempts each. The figure is unmeasured; re-tune after timing a few runs.
+- Blast radius: there is one build job, so one Maven 429 or Gradle failure now fails all four shards. Re-run the build job once before editing code (see the 2026-10-02 bullet above).
+- `e2e-mobile-build` must NOT be made a required check. Only the `e2e-mobile` aggregate is required; it fails closed on any skipped, cancelled or failed shard, so the required-check name is unchanged.
+
+## 2026-10-31: emulator-runner step hangs after the script finishes (Metro stdio)
+
+- Symptom: the `reactivecircus/android-emulator-runner` step hangs ~10-12 min after the script has finished; "Terminate Emulator" prints connection refused, then silence, until the 20 min cap.
+- Did NOT fix it: killing only the emulator / crashpad_handler / qemu-system. The hang persisted (run 41206159672).
+- Fixed it: starting Metro with stdio detached (`npx expo start > "$GITHUB_WORKSPACE/metro.log" 2>&1 < /dev/null &`) plus the emulator kill plus `adb kill-server` (`scripts/kill-emulator-android.sh`). Run 41208416486: all 4 shards 9-11 min instead of ~21 (observed).
+- Mechanism (inference, not directly observed): a leftover descendant (Metro) kept the step's stdout/stderr pipe open, and the action does not wait on the process tree, only on the pipe closing (per its source, v2.38.0).
+- A pipe-holder scan/kill was tried in the script and found nothing to kill (zero `pipe-holder:` lines), so it was removed as unproven. Which of the three changes is strictly necessary was not isolated.
+
+## 2026-10-31: stale login-screen baseline, and re-running old shards
+
+- Stale baseline signature: `Comparison error: ... current: 88.36...%` against the 95% threshold on EVERY run after the layout change in PRs #135/#138 (2026-10-24). This is deterministic. The Metro-redbox signature (`docs/solutions/best-practices/metro-unreachable-redbox-signature-in-e2e-shards.md`) fails only some shards and shows a redbox, so tell them apart by whether every run fails with the same percentage. Diagnosed (observed) by reading real failure logs and downloading `maestro-debug-output-N`; fixed by refreshing `maestro-flows/visual/login-screen.png` from the CI emulator in PR #160.
+- Process gap: a PR that changes layout must refresh the affected baselines from the CI emulator (steps in the baseline extraction section above), never from a local AVD. The rule was already recorded; the new fact is that it was missed for the layout change and went red on every run until #160.
+- Re-running a single failed shard of a run older than 3 days fails with `Artifact not found for name: e2e-debug-apk`: the build job's upload sets `retention-days: 3` (`.github/workflows/ci.yml`, "Upload debug APK" step). Re-run ALL jobs or push a new commit. `gh pr update-branch` is a no-op when the branch is already up to date.
+- Retry classifier dead on every failure: see `docs/solutions/test-failures/maestro-retry-classifier-matched-text-in-every-failure-log.md`.
+
+## 2026-11-19: runner default JDK moved to 25, debug APK build fails in seconds
+
+`./gradlew assembleDebug` failed with `Unsupported class file major version 69`; the job had no `setup-java`. Fixed by pinning Temurin 17. See `docs/solutions/build-errors/ci-android-build-unsupported-class-file-major-version-69.md`.

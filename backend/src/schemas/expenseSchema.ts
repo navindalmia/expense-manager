@@ -36,7 +36,7 @@ export const updateExpenseSchema = z.object({
   splitType: z.enum(Object.values(SplitType) as [string, ...string[]]).optional(),
   paidById: z.number().int().positive("Invalid payer ID").optional(),
   categoryId: z.number().int().positive("Invalid category ID").optional(),
-  labelId: z.number().int().positive("Invalid label ID").optional(),
+  labelId: z.number().int().positive("Invalid label ID").nullable().optional(),
   themeId: z.number().int().positive("Invalid theme ID").nullable().optional(),
   splitWithIds: z.array(z.number().int().positive()).optional(),
   splitAmount: z.array(z.number().positive()).optional(),

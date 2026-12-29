@@ -6,13 +6,16 @@
  */
 
 import { z } from 'zod';
+import { withoutEmoji } from './nameRules';
 
 export const themeNameSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, 'Theme name is required')
-    .max(50, 'Theme name must be less than 50 characters'),
+  name: withoutEmoji(
+    z
+      .string()
+      .trim()
+      .min(1, 'Theme name is required')
+      .max(50, 'Theme name must be less than 50 characters')
+  ),
 });
 
 export type ThemeNameRequest = z.infer<typeof themeNameSchema>;

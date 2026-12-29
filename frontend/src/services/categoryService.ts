@@ -11,56 +11,47 @@ import { http } from '../api/http';
 /**
  * Category entity from backend.
  * Categorizes expenses (e.g., FOOD, TRAVEL, ENTERTAINMENT).
+ *
+ * The flags come from the category list/create endpoints; an expense's embedded
+ * `category` carries only id, code, label and isActive.
  */
 export interface Category {
   id: number;
   code: string;
   label: string;
+  isActive?: boolean;
+  isBuiltIn?: boolean;
+  isOwn?: boolean;
 }
 
 /**
- * Fetch all available expense categories from backend.
- * 
- * GET /api/categories
- * 
- * Returns array of all categories that can be assigned to expenses.
- * Used by expense creation/editing forms.
- * 
- * Returns: Category[]
- * Throws: HTTP error if backend is unavailable
- * 
+ * Fetch the categories the user can pick from the backend.
+ *
+ * GET /api/categories[?groupId=]
+ *
+ * Built-ins and the user's own categories, plus (with groupId) categories other
+ * members already use in that group. Used by expense creation/editing forms.
+ *
  * Example:
- * const categories = await getCategories();
- * // [
- * //   { id: 1, code: 'FOOD', label: 'Food' },
- * //   { id: 2, code: 'TRAVEL', label: 'Travel' },
- * // ]
+ * const categories = await getCategories(groupId);
  */
-export async function getCategories(): Promise<Category[]> {
-  const response = await http.get<{ statusCode: number; data: Category[] }>(
-    '/categories'
-  );
+export async function getCategories(groupId?: number): Promise<Category[]> {
+  const response = await http.get<{ statusCode: number; data: Category[] }>('/categories', {
+    params: groupId !== undefined ? { groupId } : {},
+  });
   return response.data.data;
 }
 
 /**
- * Create a custom category owned by the current user (KTD7).
+ * Create a custom category owned by the current user (KTD7), or get back the
+ * existing category with the same name (case/space-insensitive).
  *
  * POST /api/categories
  */
-export async function createCategory(label: string): Promise<Category> {
-  const response = await http.post<{ statusCode: number; data: Category }>('/categories', { label });
-  return response.data.data;
-}
-
-/**
- * Disable (not delete) a custom category the current user owns.
- *
- * PATCH /api/categories/:id/disable
- */
-export async function disableCategory(categoryId: number): Promise<Category> {
-  const response = await http.patch<{ statusCode: number; data: Category }>(
-    `/categories/${categoryId}/disable`
-  );
+export async function createCategory(label: string, groupId?: number): Promise<Category> {
+  const response = await http.post<{ statusCode: number; data: Category }>('/categories', {
+    label,
+    ...(groupId !== undefined ? { groupId } : {}),
+  });
   return response.data.data;
 }
