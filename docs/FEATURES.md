@@ -36,7 +36,7 @@ Screenshot: `docs/screenshots/rename-label.png` (to be captured)
 
 ## Manage Categories
 
-> Built on a feature branch; not yet merged or phone-tested.
+> Phone-tested; on the staging branch, not yet in production.
 
 Open **Categories** from the home screen menu to see the built-in categories and your own, with how many groups and expenses use each. Built-ins are read-only. You can rename, disable and enable again your own categories. A rename or enable that would duplicate another category's name is refused with a message.
 

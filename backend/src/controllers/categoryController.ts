@@ -66,10 +66,10 @@ export async function createCategory(req: Request, res: Response, next: NextFunc
  *
  * Disable (not delete) a custom category the calling user owns.
  */
-export async function disableCategory(req: Request, res: Response, next: NextFunction) {
+export async function disableCategory(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const userId = req.user!.id;
-    const categoryId = Number(req.params.id);
+    const categoryId = validateIdParam(req.params);
 
     const category = await categoryService.disableCategory(userId, categoryId);
 
