@@ -31,7 +31,7 @@ New builds go to a **staging** app and server first. Read the **[tester guide](d
 | Backend API | Express 5 · TypeScript · Node.js |
 | Database | PostgreSQL 17 · Prisma ORM |
 | Auth | JWT · bcrypt · email verification |
-| Email | SendGrid (prod) · Nodemailer/Ethereal (dev) |
+| Email | SendGrid |
 | i18n | i18next (EN/FR) |
 | Testing | Jest (backend) · Vitest (frontend) · Playwright (E2E) |
 | Infrastructure | Docker (local DB) · Azure (planned deployment) |
