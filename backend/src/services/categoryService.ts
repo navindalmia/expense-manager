@@ -300,7 +300,7 @@ export async function renameCategory(userId: number, categoryId: number, label: 
   await findOwnCategory(userId, categoryId);
   const stored = stripInvisibleForStorage(label).trim();
   // Own disabled rows count too: re-enabling one later must not make a duplicate.
-  await assertNameFree(categoryId, stored, { OR: [{ userId: null }, { userId }] });
+  await assertNameFree(categoryId, stored, usableCategoryWhere(userId));
 
   const updated: CategoryRow = await prisma.category.update({
     where: { id: categoryId },
@@ -316,7 +316,7 @@ export async function enableCategory(userId: number, categoryId: number): Promis
   if (category.isActive) {
     return toCategoryDto(category, userId);
   }
-  await assertNameFree(categoryId, category.label, { isActive: true, OR: [{ userId: null }, { userId }] });
+  await assertNameFree(categoryId, category.label, { isActive: true, ...usableCategoryWhere(userId) });
 
   const updated: CategoryRow = await prisma.category.update({
     where: { id: categoryId },
@@ -354,7 +354,7 @@ export async function getCategoryUsage(userId: number, includeDisabled = false):
   const rows: CategoryRow[] = await prisma.category.findMany({
     where: includeDisabled
       ? { OR: [{ userId: null, isActive: true }, { userId }] }
-      : { isActive: true, OR: [{ userId: null }, { userId }] },
+      : { isActive: true, ...usableCategoryWhere(userId) },
     select: CATEGORY_ROW_SELECT,
     orderBy: [{ label: 'asc' }, { id: 'asc' }],
   });

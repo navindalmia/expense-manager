@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import type { CategoryUsage } from '../../services/categoryService';
 import type { ManageCategoriesScreenProps } from '../../types/navigation';
 
@@ -83,5 +83,25 @@ describe('ManageCategoriesScreen', () => {
     expect(screen.getByText('Renommer la catégorie')).toBeTruthy();
     expect(screen.getByText('Enregistrer')).toBeTruthy();
     expect(screen.getByText('Annuler')).toBeTruthy();
+  });
+
+  it.each([
+    ['disable', true],
+    ['enable', false],
+  ] as const)('should allow tapping a row again after %s fails', async (action, isActive) => {
+    const toggle = action === 'disable' ? api.disableCategory : api.enableCategory;
+    toggle.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({});
+    api.getCategoryUsage.mockResolvedValue([{ ...rows[1], isActive }]);
+    const c = renderScreen();
+    await waitFor(() => expect(screen.getByText('Padel')).toBeTruthy());
+
+    await act(async () => {
+      fireEvent.click(q(c, `manage-categories-${action}-9`) as HTMLElement);
+    });
+    await act(async () => {
+      fireEvent.click(q(c, `manage-categories-${action}-9`) as HTMLElement);
+    });
+
+    expect(toggle).toHaveBeenCalledTimes(2);
   });
 });
