@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Verifies the Android emulator can reach Metro at 10.0.2.2:8081 BEFORE any Maestro flow
+# Verifies the Android emulator can reach Metro at 127.0.0.1:8081 (adb reverse) BEFORE any Maestro flow
 # runs. Without this, a dead host link shows the "Unable to load script" redbox and every
 # flow fails at `email-input is visible`. Method: HTTP GET /status from inside the emulator
 # via curl; emulator images without curl fall back to toybox `nc` (present on all Android
-# images) sending a raw HTTP request. Polls (re-running `adb reverse`) instead of one fixed wait.
+# images) sending a raw HTTP request (stdin held open: adb reverse drops the reply on a half-close). Polls (re-running `adb reverse`) instead of one fixed wait.
 # Env: ADB_BIN, SLEEP_BIN, TIMEOUT_BIN (default: timeout if installed, else none), PROBE_ATTEMPTS (6), PROBE_SLEEP_SECS (5), DIAG_CURL_BIN (curl).
 set -u
 ADB_BIN="${ADB_BIN:-adb}"
@@ -15,9 +15,9 @@ ATTEMPTS="${PROBE_ATTEMPTS:-6}"
 PAUSE="${PROBE_SLEEP_SECS:-5}"
 probe_once() {
   local out
-  out="$(adb_t shell "curl -sf -m5 http://10.0.2.2:8081/status" < /dev/null 2>&1 || true)"
+  out="$(adb_t shell "curl -sf -m5 http://127.0.0.1:8081/status" < /dev/null 2>&1 || true)"
   case "$out" in *"not found"*|*"No such file"*)
-    out="$(adb_t shell "printf 'GET /status HTTP/1.0\r\n\r\n' | nc -w5 10.0.2.2 8081" < /dev/null 2>&1 || true)" ;;
+    out="$(adb_t shell "{ printf 'GET /status HTTP/1.0\r\n\r\n'; sleep 3; } | nc -w5 127.0.0.1 8081" < /dev/null 2>&1 || true)" ;;
   esac
   case "$out" in *packager-status:running*) return 0 ;; esac
   return 1
@@ -43,6 +43,8 @@ diag_all() {
   { ss -ltnp 2>/dev/null || netstat -ltn 2>/dev/null; } | grep 8081 || echo "probe-diag: (no listener found or ss/netstat unavailable)"
   echo "probe-diag: == host: metro.log (last 40 lines) =="
   tail -n 40 "${GITHUB_WORKSPACE:-.}/metro.log" 2>&1 || echo "probe-diag: (metro.log not available)"
+  diag_run "emulator: GET /status (curl)" "$ADB_BIN" shell "curl -sS -m5 http://127.0.0.1:8081/status"
+  diag_run "emulator: GET /status (nc)" "$ADB_BIN" shell "{ printf 'GET /status HTTP/1.0\r\n\r\n'; sleep 3; } | nc -w5 127.0.0.1 8081"
   diag_run "emulator: adb devices" "$ADB_BIN" devices
   diag_run "emulator: adb reverse --list" "$ADB_BIN" reverse --list
   diag_run "emulator: sys.boot_completed" "$ADB_BIN" shell getprop sys.boot_completed
@@ -52,5 +54,5 @@ diag_all() {
   if out=$(diag_t "$ADB_BIN" shell "ping -c1 -W2 10.0.2.2" < /dev/null 2>&1); then printf '%s\n' "$out" | tail -2; else printf '%s\n' "$out" | tail -2; echo "probe-diag: (ping failed)"; fi
 }
 diag_all || :
-echo "::error::cold-start: emulator cannot reach Metro at 10.0.2.2:8081 after $ATTEMPTS attempts"
+echo "::error::cold-start: emulator cannot reach Metro at 127.0.0.1:8081 after $ATTEMPTS attempts"
 exit 1

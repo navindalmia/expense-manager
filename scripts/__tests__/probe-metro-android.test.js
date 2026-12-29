@@ -31,6 +31,12 @@ test('probe passes on the first attempt without re-running adb reverse', () => {
   assert.doesNotMatch(calls, /reverse/);
 });
 
+test('probe reaches Metro through adb reverse, not the emulator network', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'probe-metro-android.sh'), 'utf8');
+  assert.match(src, /http:\/\/127\.0\.0\.1:8081\/status/);
+  assert.doesNotMatch(src, /(curl|nc)[^\n]*10\.0\.2\.2/);
+});
+
 test('probe passes after a retry and re-runs adb reverse', () => {
   const { res, calls } = probe(3);
   assert.equal(res.status, 0);
@@ -42,7 +48,7 @@ test('probe fails with a cold-start message after exhausting attempts', () => {
   assert.notEqual(res.status, 0);
   assert.match(res.stdout, /cold-start: emulator cannot reach Metro/);
   assert.equal((calls.match(/reverse tcp:8081/g) || []).length, 4);
-  assert.equal((calls.match(/adb shell curl/g) || []).length, 4, 'one probe per attempt');
+  assert.equal((calls.match(/adb shell curl -sf/g) || []).length, 4, 'one probe per attempt');
 });
 
 function retryable(log, status) {
