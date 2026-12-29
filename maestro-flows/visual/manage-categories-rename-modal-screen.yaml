@@ -1,0 +1,13 @@
+appId: com.navindalmia.expensemanager
+---
+# Manage Categories (plan U8): the Rename modal opened from the own category's Edit button.
+- runFlow: ../shared/manage-categories-open.yaml
+# Built-ins have no Edit button, so the only match is the user's own category.
+- tapOn:
+    id: "manage-categories-edit-.*"
+- assertVisible:
+    text: "Rename Category"
+- assertVisible:
+    id: "manage-categories-rename-input"
+- hideKeyboard
+- assertScreenshot: "manage-categories-rename-modal-screen"

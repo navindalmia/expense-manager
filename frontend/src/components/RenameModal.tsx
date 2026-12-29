@@ -22,6 +22,9 @@ interface RenameModalProps {
   onSave: (name: string) => Promise<void>;
   onCancel: () => void;
   testIDPrefix?: string;
+  saveText?: string;
+  cancelText?: string;
+  placeholder?: string;
 }
 
 const styles = StyleSheet.create({
@@ -44,7 +47,7 @@ export default function RenameModal({
   initialName,
   onSave,
   onCancel,
-  testIDPrefix = 'rename',
+  testIDPrefix = 'rename', saveText = 'Save', cancelText = 'Cancel', placeholder = 'Enter a name...',
 }: RenameModalProps) {
   const [name, setName] = useState(initialName);
   const [submitting, setSubmitting] = useState(false);
@@ -92,7 +95,7 @@ export default function RenameModal({
             }}
             editable={!submitting}
             autoFocus
-            placeholder="Enter a name..."
+            placeholder={placeholder}
             testID={`${testIDPrefix}-input`}
           />
           {error && (
@@ -107,7 +110,7 @@ export default function RenameModal({
               disabled={submitting}
               testID={`${testIDPrefix}-cancel-button`}
             >
-              <Text style={styles.cancelText}>Cancel</Text>
+              <Text style={styles.cancelText}>{cancelText}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.saveButton, (submitting || !trimmed) && styles.saveButtonDisabled]}
@@ -115,7 +118,7 @@ export default function RenameModal({
               disabled={submitting || !trimmed}
               testID={`${testIDPrefix}-save-button`}
             >
-              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveText}>Save</Text>}
+              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveText}>{saveText}</Text>}
             </TouchableOpacity>
           </View>
         </View>

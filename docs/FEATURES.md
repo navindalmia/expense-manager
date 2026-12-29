@@ -34,6 +34,14 @@ On **Manage Labels**, tap **Edit** on a label to rename it in a small dialog. If
 
 Screenshot: `docs/screenshots/rename-label.png` (to be captured)
 
+## Manage Categories
+
+> Built on a feature branch; not yet merged or phone-tested.
+
+Open **Categories** from the home screen menu to see the built-in categories and your own, with how many groups and expenses use each. Built-ins are read-only. You can rename, disable and enable again your own categories. A rename or enable that would duplicate another category's name is refused with a message.
+
+Screenshot: `docs/screenshots/manage-categories.png` (to be captured)
+
 ## Tag an expense with a Theme
 
 When you add or edit an expense you can pick a Theme, just like a Label. Type a new name in the picker to create one on the spot; it is selected immediately. Themes are optional.

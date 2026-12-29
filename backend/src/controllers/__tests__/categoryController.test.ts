@@ -7,7 +7,7 @@
  */
 
 import { Request, Response, NextFunction } from 'express';
-import { getCategories, createCategory, disableCategory } from '../categoryController';
+import { getCategories, createCategory, disableCategory, getCategoryUsage } from '../categoryController';
 import * as categoryService from '../../services/categoryService';
 import { AppError } from '../../errors/AppError';
 
@@ -141,6 +141,27 @@ describe('Category Controller', () => {
       await disableCategory(req as Request, res as Response, next);
 
       expect(next).toHaveBeenCalledWith(error);
+    });
+  });
+
+  describe('getCategoryUsage', () => {
+    it('passes includeDisabled through and returns the rows', async () => {
+      req.query = { includeDisabled: 'true' };
+      (categoryService.getCategoryUsage as jest.Mock).mockResolvedValue([{ id: 1 }]);
+
+      await getCategoryUsage(req as Request, res as Response, next);
+
+      expect(categoryService.getCategoryUsage).toHaveBeenCalledWith(USER_ID, true);
+      expect(jsonData).toEqual({ statusCode: 200, data: [{ id: 1 }] });
+    });
+
+    it('rejects an invalid includeDisabled without calling the service', async () => {
+      req.query = { includeDisabled: 'yes' };
+
+      await getCategoryUsage(req as Request, res as Response, next);
+
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ name: 'ZodError' }));
+      expect(categoryService.getCategoryUsage).not.toHaveBeenCalled();
     });
   });
 });

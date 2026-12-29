@@ -12,6 +12,8 @@
 
 **Merged 2026-09-18 (PR #55, `bfe1cc9`):** intelligence layer — Themes, user-extensible Categories, cross-group Labels + Manage Labels screen, expense-title autocomplete, keyword-dictionary category suggestion. Verified with a real Playwright E2E against live backend+Postgres+web app before merge. Still unconfirmed whether the `fuzzyMatch.ts` matching-quality question (stopwords like "to"/"the" score nonzero, no minimum threshold) was ever decided — check before assuming it's resolved.
 
+**In progress:** Manage Categories screen, built on branch `feat/manage-categories-screen`; not yet merged, not phone-tested, Maestro baselines pending.
+
 **Also merged:** PR #71 (SessionStart stale-check hook + usage-quota gate, 2026-09-24), PR #82 (#45 fix) and PR #84 (e2e-mobile ANR-dialog fix), both 2026-09-26. **2026-10-08/09:** PR #94 (issue #93: Edit Group theme picker went stale because the always-mounted modal fetched only on mount), PR #96 (the `PreToolUse` commit gates had never run: `matcher: "Bash(git commit*)"` can never match the tool name; now `matcher: Bash` and the scripts filter for `git commit` themselves, proven live by a refused probe commit), PR #95 (six solution docs + `session-start-recall.js` SessionStart hook).
 
 **Regression pack + CI gate (merged 2026-09-23/24, PR #74 and follow-ups #72/#73/#75/#76/#77/#78/#79/#80/#81):** `regression-gate` and `e2e-regression` CI jobs, static `.githooks/*`, 8 Maestro visual baselines. **Owner action pending:** mark `regression-gate` + `e2e-regression` (not `e2e-mobile`, not yet proven stable) as required checks in `master` branch protection.

@@ -18,6 +18,7 @@ export interface RootStackParamList extends Record<string, object | undefined> {
   Settlement: { groupId: number; groupName?: string; currency?: { id: number; code: string; label: string }; expenses: Expense[] };
   ManageLabels: undefined;
   ManageThemes: undefined;
+  ManageCategories: undefined;
   About: undefined;
 }
 
@@ -56,3 +57,8 @@ export type ManageLabelsScreenProps = NativeStackScreenProps<RootStackParamList,
  * Props for ManageThemesScreen
  */
 export type ManageThemesScreenProps = NativeStackScreenProps<RootStackParamList, 'ManageThemes'>;
+
+/**
+ * Props for ManageCategoriesScreen
+ */
+export type ManageCategoriesScreenProps = NativeStackScreenProps<RootStackParamList, 'ManageCategories'>;

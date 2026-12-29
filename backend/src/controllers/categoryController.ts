@@ -7,7 +7,12 @@
 
 import { Request, Response, NextFunction } from 'express';
 import * as categoryService from '../services/categoryService';
-import { validateCreateCategoryInput, validateListCategoriesQuery } from '../schemas/categorySchema';
+import {
+  validateCreateCategoryInput,
+  validateListCategoriesQuery,
+  validateRenameCategoryInput,
+} from '../schemas/categorySchema';
+import { validateIdParam, validateIncludeDisabledQuery } from '../schemas/themeSchema';
 
 /**
  * GET /api/categories
@@ -72,6 +77,60 @@ export async function disableCategory(req: Request, res: Response, next: NextFun
       statusCode: 200,
       data: category,
     });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * GET /api/categories/usage[?includeDisabled=true]
+ *
+ * Built-ins and own categories with group and expense counts.
+ */
+export async function getCategoryUsage(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const userId = req.user!.id;
+    const includeDisabled = validateIncludeDisabledQuery(req.query);
+    const usage = await categoryService.getCategoryUsage(userId, includeDisabled);
+
+    res.status(200).json({ statusCode: 200, data: usage });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * PATCH /api/categories/:id
+ *
+ * Rename a category the calling user owns.
+ */
+export async function renameCategory(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const userId = req.user!.id;
+    const categoryId = validateIdParam(req.params);
+    const { label } = validateRenameCategoryInput(req.body);
+
+    const category = await categoryService.renameCategory(userId, categoryId, label);
+
+    res.status(200).json({ statusCode: 200, data: category });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * PATCH /api/categories/:id/enable
+ *
+ * Re-enable a category the calling user owns.
+ */
+export async function enableCategory(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const userId = req.user!.id;
+    const categoryId = validateIdParam(req.params);
+
+    const category = await categoryService.enableCategory(userId, categoryId);
+
+    res.status(200).json({ statusCode: 200, data: category });
   } catch (error) {
     next(error);
   }
