@@ -14,6 +14,8 @@ import { SettlementScreen } from './src/screens/SettlementScreen';
 import ManageLabelsScreen from './src/screens/ManageLabelsScreen';
 import ManageThemesScreen from './src/screens/ManageThemesScreen';
 import AboutScreen from './src/screens/AboutScreen';
+import ManageCategoriesScreen from './src/screens/ManageCategoriesScreen';
+import { getCategoryStrings } from './src/i18n/categoryStrings';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { getStagingScreenOptions } from './src/utils/stagingHeader';
 import { setOnUnauthorized } from './src/api/http/interceptors';
@@ -130,6 +132,11 @@ function AppNavigator() {
               name="ManageThemes"
               component={ManageThemesScreen}
               options={{ title: 'Manage Themes' }}
+            />
+            <Stack.Screen
+              name="ManageCategories"
+              component={ManageCategoriesScreen}
+              options={{ title: getCategoryStrings().screenTitle }}
             />
             <Stack.Screen
               name="About"

@@ -18,6 +18,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import StagingBanner from '../components/StagingBanner';
 import HomeMenu from '../components/HomeMenu';
+import { getHomeMenuItems } from '../components/homeMenuItems';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../types/navigation';
@@ -215,19 +216,12 @@ function HomeScreen({ navigation }: Props) {
   const { logout, user } = useAuth();
 
   /**
-   * Set up the header's overflow menu (About, Themes, Labels, Logout)
+   * Set up the header's overflow menu (items: components/homeMenuItems.ts)
    */
   useEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <HomeMenu
-          items={[
-            { key: 'about', label: 'About', testID: 'home-menu-about', onPress: () => navigation.navigate('About') },
-            { key: 'themes', label: 'Themes', testID: 'home-menu-themes', onPress: () => navigation.navigate('ManageThemes') },
-            { key: 'labels', label: 'Labels', testID: 'home-menu-labels', onPress: () => navigation.navigate('ManageLabels') },
-            { key: 'logout', label: 'Logout', testID: 'home-menu-logout', onPress: logout },
-          ]}
-        />
+        <HomeMenu items={getHomeMenuItems(navigation.navigate, logout)} />
       ),
     });
   }, [navigation, logout]);

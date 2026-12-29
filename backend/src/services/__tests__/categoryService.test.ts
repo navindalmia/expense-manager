@@ -13,6 +13,7 @@ import * as categoryService from '../categoryService';
 import prisma from '../../lib/prisma';
 import { mockCategoryPick } from '../../__tests__/helpers/categoryPickFake';
 import { AppError } from '../../errors/AppError';
+import { accessibleGroupWhere } from '../groupGuards';
 import { Prisma } from '@prisma/client';
 
 jest.mock('../../lib/prisma');
@@ -372,6 +373,54 @@ describe('CategoryService', () => {
       });
 
       await expect(categoryService.disableCategory(OWNER_ID, 9)).rejects.toThrow('CATEGORY.ALREADY_DISABLED');
+    });
+  });
+
+  describe('getCategoryUsage', () => {
+    const builtIn = { id: 1, code: 'FOOD', label: 'Food', userId: null, isActive: true };
+    const own = { id: 8, code: 'CUSTOM_PADEL', label: 'Padel', userId: OWNER_ID, isActive: true };
+
+    beforeEach(() => {
+      (prisma.category.findMany as jest.Mock).mockResolvedValue([builtIn, own]);
+      (prisma.group.findMany as jest.Mock).mockResolvedValue([{ id: 7 }, { id: 9 }]);
+      (prisma.expense.groupBy as jest.Mock).mockResolvedValue([
+        { categoryId: 8, groupId: 7, _count: { _all: 2 } },
+        { categoryId: 8, groupId: 9, _count: { _all: 3 } },
+      ]);
+    });
+
+    it('counts groups and expenses per category, zero when unused', async () => {
+      const result = await categoryService.getCategoryUsage(OWNER_ID);
+
+      expect(result).toEqual([
+        { id: 1, code: 'FOOD', label: 'Food', isActive: true, isBuiltIn: true, isOwn: false, groupCount: 0, expenseCount: 0 },
+        { id: 8, code: 'CUSTOM_PADEL', label: 'Padel', isActive: true, isBuiltIn: false, isOwn: true, groupCount: 2, expenseCount: 5 },
+      ]);
+    });
+
+    it('lists only built-ins and own rows and counts only accessible groups', async () => {
+      await categoryService.getCategoryUsage(OWNER_ID);
+
+      expect(prisma.category.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { isActive: true, OR: [{ userId: null }, { userId: OWNER_ID }] } })
+      );
+      expect(prisma.group.findMany).toHaveBeenCalledWith({
+        where: accessibleGroupWhere(OWNER_ID),
+        select: { id: true },
+      });
+      expect(prisma.expense.groupBy).toHaveBeenCalledWith({
+        by: ['categoryId', 'groupId'],
+        where: { categoryId: { in: [1, 8] }, groupId: { in: [7, 9] } },
+        _count: { _all: true },
+      });
+    });
+
+    it('adds own disabled rows only when asked', async () => {
+      await categoryService.getCategoryUsage(OWNER_ID, true);
+
+      expect(prisma.category.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { OR: [{ userId: null, isActive: true }, { userId: OWNER_ID }] } })
+      );
     });
   });
 });

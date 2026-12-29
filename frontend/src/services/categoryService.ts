@@ -55,3 +55,43 @@ export async function createCategory(label: string, groupId?: number): Promise<C
   });
   return response.data.data;
 }
+
+/** A category row on the Manage Categories screen, with the caller's usage counts. */
+export interface CategoryUsage extends Category {
+  isActive: boolean;
+  isBuiltIn: boolean;
+  isOwn: boolean;
+  groupCount: number;
+  expenseCount: number;
+}
+
+/**
+ * Built-ins and the user's own categories with usage counts.
+ * `includeDisabled` also returns the user's own disabled categories.
+ *
+ * GET /api/categories/usage[?includeDisabled=true]
+ */
+export async function getCategoryUsage(options: { includeDisabled?: boolean } = {}): Promise<CategoryUsage[]> {
+  const response = await http.get<{ statusCode: number; data: CategoryUsage[] }>('/categories/usage', {
+    params: options.includeDisabled ? { includeDisabled: 'true' } : undefined,
+  });
+  return response.data.data;
+}
+
+/** Rename the display label of a category the user owns. PATCH /api/categories/:id */
+export async function renameCategory(categoryId: number, label: string): Promise<Category> {
+  const response = await http.patch<{ statusCode: number; data: Category }>(`/categories/${categoryId}`, { label });
+  return response.data.data;
+}
+
+/** Re-enable a disabled category the user owns. PATCH /api/categories/:id/enable */
+export async function enableCategory(categoryId: number): Promise<Category> {
+  const response = await http.patch<{ statusCode: number; data: Category }>(`/categories/${categoryId}/enable`);
+  return response.data.data;
+}
+
+/** Disable (not delete) a category the user owns. PATCH /api/categories/:id/disable */
+export async function disableCategory(categoryId: number): Promise<Category> {
+  const response = await http.patch<{ statusCode: number; data: Category }>(`/categories/${categoryId}/disable`);
+  return response.data.data;
+}

@@ -13,24 +13,28 @@ import { withoutEmoji } from './nameRules';
 const queryGroupIdSchema = z.coerce.number().int().positive();
 const bodyGroupIdSchema = z.number().int().positive();
 
+const labelSchema = z
+  .string()
+  // Strip invisible characters before trim/min so they do not count towards either.
+  .transform(stripInvisibleForStorage)
+  .pipe(
+    withoutEmoji(
+      z
+        .string()
+        .trim()
+        .min(1, 'Category label is required')
+        .max(50, 'Category label must be less than 50 characters')
+        // The kept joiners and tags alone would otherwise pass as a label.
+        .refine((label) => normalizeName(label) !== '', 'Category label is required')
+    )
+  );
+
 export const createCategorySchema = z.object({
-  label: z
-    .string()
-    // Strip invisible characters before trim/min so they do not count towards either.
-    .transform(stripInvisibleForStorage)
-    .pipe(
-      withoutEmoji(
-        z
-          .string()
-          .trim()
-          .min(1, 'Category label is required')
-          .max(50, 'Category label must be less than 50 characters')
-          // The kept joiners and tags alone would otherwise pass as a label.
-          .refine((label) => normalizeName(label) !== '', 'Category label is required')
-      )
-    ),
+  label: labelSchema,
   groupId: bodyGroupIdSchema.optional(),
 });
+
+export const renameCategorySchema = z.object({ label: labelSchema });
 
 export const listCategoriesQuerySchema = z.object({
   groupId: queryGroupIdSchema.optional(),
@@ -45,4 +49,8 @@ export function validateCreateCategoryInput(data: unknown): CreateCategoryReques
 
 export function validateListCategoriesQuery(data: unknown): ListCategoriesQuery {
   return listCategoriesQuerySchema.parse(data);
+}
+
+export function validateRenameCategoryInput(data: unknown): z.infer<typeof renameCategorySchema> {
+  return renameCategorySchema.parse(data);
 }

@@ -31,11 +31,20 @@ describe('HomeScreen header menu', () => {
     ['home-menu-about', 'About'],
     ['home-menu-themes', 'ManageThemes'],
     ['home-menu-labels', 'ManageLabels'],
+    ['home-menu-categories', 'ManageCategories'],
   ])('should navigate when %s is chosen', (id, route) => {
     const { container, navigate } = renderHeader();
     fireEvent.click(q(container, 'home-menu-button') as HTMLElement);
     fireEvent.click(q(container, id) as HTMLElement);
     expect(navigate).toHaveBeenCalledWith(route);
+  });
+
+  it('should order the menu About, Themes, Labels, Categories, Logout', () => {
+    const { container } = renderHeader();
+    fireEvent.click(q(container, 'home-menu-button') as HTMLElement);
+    const items = Array.from((q(container, 'home-menu') as HTMLElement).children);
+    expect(items.map((el) => el.getAttribute('testid'))).toEqual(
+      ['about', 'themes', 'labels', 'categories', 'logout'].map((k) => `home-menu-${k}`));
   });
 
   it('should log out when Logout is chosen', () => {

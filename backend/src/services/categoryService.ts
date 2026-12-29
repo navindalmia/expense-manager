@@ -13,7 +13,7 @@ import prisma from '../lib/prisma';
 import { AppError } from '../errors/AppError';
 import { findOrReactivate } from '../lib/masterDataLookup';
 import { normalizeName, stripInvisibleForStorage } from '../lib/normalizeName';
-import { assertCallerInGroup } from './groupGuards';
+import { accessibleGroupWhere, assertCallerInGroup } from './groupGuards';
 
 /** Fields of a category row that may leave the server (never another member's userId, KTD4). */
 export const CATEGORY_PUBLIC_SELECT = { id: true, code: true, label: true, isActive: true } as const;
@@ -37,6 +37,11 @@ interface CategoryDto {
   isActive: boolean;
   isBuiltIn: boolean;
   isOwn: boolean;
+}
+
+interface CategoryUsageDto extends CategoryDto {
+  groupCount: number;
+  expenseCount: number;
 }
 
 interface CreateCategoryResult {
@@ -256,13 +261,12 @@ export async function assertCategoryPickable(userId: number, groupId: number, ca
   }
 }
 
-/**
- * Disable (not delete) a category. Only the owning user may disable
- * their own custom category -- system categories (userId null) are not
- * user-disableable in this plan (see Scope Boundaries).
- */
-export async function disableCategory(userId: number, categoryId: number): Promise<CategoryDto> {
-  const category = await prisma.category.findUnique({ where: { id: categoryId } });
+/** The category, or 404 when missing and 403 unless the caller created it (built-ins have no creator). */
+async function findOwnCategory(userId: number, categoryId: number): Promise<CategoryRow> {
+  const category: CategoryRow | null = await prisma.category.findUnique({
+    where: { id: categoryId },
+    select: CATEGORY_ROW_SELECT,
+  });
 
   if (!category) {
     throw categoryNotFound(categoryId);
@@ -271,6 +275,64 @@ export async function disableCategory(userId: number, categoryId: number): Promi
   if (category.userId !== userId) {
     throw new AppError('CATEGORY.NOT_OWNER', 403, 'CATEGORY_NOT_OWNER', { categoryId });
   }
+
+  return category;
+}
+
+/**
+ * 409 when another of the candidate rows has this normalized name (KTD8). Other
+ * members' categories are never candidates.
+ */
+async function assertNameFree(
+  categoryId: number,
+  label: string,
+  candidates: Prisma.CategoryWhereInput
+): Promise<void> {
+  const key = normalizeName(label);
+  const rows: CategoryRow[] = await prisma.category.findMany({ where: candidates, select: CATEGORY_ROW_SELECT });
+  if (rows.some((row) => row.id !== categoryId && normalizeName(row.label) === key)) {
+    throw new AppError('CATEGORY.NAME_EXISTS', 409, 'CATEGORY_NAME_EXISTS', { categoryId });
+  }
+}
+
+/** Rename the display label of an own category; `code` never changes (R8). */
+export async function renameCategory(userId: number, categoryId: number, label: string): Promise<CategoryDto> {
+  await findOwnCategory(userId, categoryId);
+  const stored = stripInvisibleForStorage(label).trim();
+  // Own disabled rows count too: re-enabling one later must not make a duplicate.
+  await assertNameFree(categoryId, stored, { OR: [{ userId: null }, { userId }] });
+
+  const updated: CategoryRow = await prisma.category.update({
+    where: { id: categoryId },
+    data: { label: stored },
+    select: CATEGORY_ROW_SELECT,
+  });
+  return toCategoryDto(updated, userId);
+}
+
+/** Re-enable an own category. Idempotent when already active. */
+export async function enableCategory(userId: number, categoryId: number): Promise<CategoryDto> {
+  const category = await findOwnCategory(userId, categoryId);
+  if (category.isActive) {
+    return toCategoryDto(category, userId);
+  }
+  await assertNameFree(categoryId, category.label, { isActive: true, OR: [{ userId: null }, { userId }] });
+
+  const updated: CategoryRow = await prisma.category.update({
+    where: { id: categoryId },
+    data: { isActive: true },
+    select: CATEGORY_ROW_SELECT,
+  });
+  return toCategoryDto(updated, userId);
+}
+
+/**
+ * Disable (not delete) a category. Only the owning user may disable
+ * their own custom category -- system categories (userId null) are not
+ * user-disableable in this plan (see Scope Boundaries).
+ */
+export async function disableCategory(userId: number, categoryId: number): Promise<CategoryDto> {
+  const category = await findOwnCategory(userId, categoryId);
 
   if (!category.isActive) {
     throw new AppError('CATEGORY.ALREADY_DISABLED', 409, 'CATEGORY_ALREADY_DISABLED', { categoryId });
@@ -282,4 +344,36 @@ export async function disableCategory(userId: number, categoryId: number): Promi
     select: CATEGORY_ROW_SELECT,
   });
   return toCategoryDto(updated, userId);
+}
+
+/**
+ * Built-ins and own categories (disabled own ones only with `includeDisabled`),
+ * each with how many of the caller's accessible groups and expenses use it (R10).
+ */
+export async function getCategoryUsage(userId: number, includeDisabled = false): Promise<CategoryUsageDto[]> {
+  const rows: CategoryRow[] = await prisma.category.findMany({
+    where: includeDisabled
+      ? { OR: [{ userId: null, isActive: true }, { userId }] }
+      : { isActive: true, OR: [{ userId: null }, { userId }] },
+    select: CATEGORY_ROW_SELECT,
+    orderBy: [{ label: 'asc' }, { id: 'asc' }],
+  });
+
+  const groups = await prisma.group.findMany({ where: accessibleGroupWhere(userId), select: { id: true } });
+
+  // One row per (category, group) pair, so it yields both counts.
+  const counts = await prisma.expense.groupBy({
+    by: ['categoryId', 'groupId'],
+    where: { categoryId: { in: rows.map((r) => r.id) }, groupId: { in: groups.map((g) => g.id) } },
+    _count: { _all: true },
+  });
+
+  return rows.map((row) => {
+    const own = counts.filter((c) => c.categoryId === row.id);
+    return {
+      ...toCategoryDto(row, userId),
+      groupCount: own.length,
+      expenseCount: own.reduce((sum, c) => sum + c._count._all, 0),
+    };
+  });
 }
