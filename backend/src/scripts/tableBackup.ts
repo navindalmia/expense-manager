@@ -35,7 +35,7 @@ export function isBackupName(name: string): boolean {
 
 export function assertBackupName(name: string): void {
   if (!isBackupName(name)) {
-    throw new Error(`"${name}" is not a backup table name (expected <Table>_backup_YYYYMMDD)`);
+    throw new Error(`"${name}" is not a backup table name (expected <Table>_backup_YYYYMMDD)`); // principles-exempt: P2-raw-error CLI-only, no HTTP response
   }
 }
 
@@ -63,16 +63,16 @@ export async function backupTable(c: SqlClient, table: string, now: Date = new D
     const existing = await publicTables(tx);
     // Allow-list: real public tables only; never backup tables or Prisma internals.
     if (!existing.includes(table) || isBackupName(table) || table.startsWith('_prisma')) {
-      throw new Error(`Unknown table "${table}"`);
+      throw new Error(`Unknown table "${table}"`); // principles-exempt: P2-raw-error CLI-only, no HTTP response
     }
     if (existing.includes(backup)) {
-      throw new Error(`Backup "${backup}" already exists; refusing to overwrite (drop it first)`);
+      throw new Error(`Backup "${backup}" already exists; refusing to overwrite (drop it first)`); // principles-exempt: P2-raw-error CLI-only, no HTTP response
     }
     await tx.$executeRawUnsafe(`CREATE TABLE ${quoteIdent(backup)} AS TABLE ${quoteIdent(table)}`);
     const src = await countRows(tx, table);
     const dst = await countRows(tx, backup);
     if (src !== dst) {
-      throw new Error(`Row count mismatch (source ${src}, backup ${dst}); rolled back`);
+      throw new Error(`Row count mismatch (source ${src}, backup ${dst}); rolled back`); // principles-exempt: P2-raw-error CLI-only, no HTTP response
     }
     return { backup, rows: dst };
   });
@@ -94,7 +94,7 @@ export async function listBackups(c: SqlClient, now: Date = new Date()): Promise
 export async function dropBackup(c: SqlClient, name: string, confirm: boolean): Promise<{ dropped: boolean }> {
   assertBackupName(name);
   if (!(await publicTables(c)).includes(name)) {
-    throw new Error(`Backup "${name}" does not exist`);
+    throw new Error(`Backup "${name}" does not exist`); // principles-exempt: P2-raw-error CLI-only, no HTTP response
   }
   if (!confirm) return { dropped: false };
   await c.$executeRawUnsafe(`DROP TABLE ${quoteIdent(name)}`);
