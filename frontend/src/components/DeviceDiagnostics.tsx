@@ -48,10 +48,14 @@ export default function DeviceDiagnostics(): React.JSX.Element {
   return (
     <View style={styles.card} testID="device-diagnostics">
       <Text style={styles.title}>Device (staging only)</Text>
-      <Row id="diag-device" label="Device" value={describeDevice(constants, Platform.OS)} /> {/* i18n-exempt: staging-only */}
-      <Row id="diag-insets" label="Insets top / bottom" value={`${insets.top} / ${insets.bottom}`} /> {/* i18n-exempt: staging-only */}
-      <Row id="diag-window" label="Window (w x h)" value={`${Math.round(window.width)} x ${Math.round(window.height)}`} /> {/* i18n-exempt: staging-only */}
-      <Row id="diag-screen" label="Screen (w x h)" value={`${Math.round(screen.width)} x ${Math.round(screen.height)}`} /> {/* i18n-exempt: staging-only */}
+      {/* i18n-exempt: staging-only */}
+      <Row id="diag-device" label="Device" value={describeDevice(constants, Platform.OS)} />
+      {/* i18n-exempt: staging-only */}
+      <Row id="diag-insets" label="Insets top / bottom" value={`${insets.top} / ${insets.bottom}`} />
+      {/* i18n-exempt: staging-only */}
+      <Row id="diag-window" label="Window (w x h)" value={`${Math.round(window.width)} x ${Math.round(window.height)}`} />
+      {/* i18n-exempt: staging-only */}
+      <Row id="diag-screen" label="Screen (w x h)" value={`${Math.round(screen.width)} x ${Math.round(screen.height)}`} />
     </View>
   );
 }
