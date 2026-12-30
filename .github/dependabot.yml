@@ -9,8 +9,7 @@ updates:
     directory: "/backend"
     target-branch: "staging"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore"
@@ -33,8 +32,7 @@ updates:
     directory: "/frontend"
     target-branch: "staging"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore"
@@ -61,8 +59,7 @@ updates:
     directory: "/"
     target-branch: "staging"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
     open-pull-requests-limit: 3
     commit-message:
       prefix: "chore"
@@ -75,8 +72,7 @@ updates:
     directory: "/mcp-database-server"
     target-branch: "staging"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
     open-pull-requests-limit: 3
     commit-message:
       prefix: "chore"
@@ -89,8 +85,7 @@ updates:
     directory: "/"
     target-branch: "staging"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore"
