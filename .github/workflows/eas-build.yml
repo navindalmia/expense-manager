@@ -12,6 +12,9 @@ on:
       - '.github/workflows/eas-build.yml'
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -29,14 +32,13 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Setup EAS
-        uses: expo/expo-github-action@v9
+        uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # 9.0.3
         with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
+          eas-version: 28.5.0
 
       - name: Install dependencies
         working-directory: frontend
-        run: npm install --legacy-peer-deps
+        run: npm ci --legacy-peer-deps
 
       - name: TypeScript check
         working-directory: frontend
@@ -60,7 +62,9 @@ jobs:
 
       - name: Build Android (preview profile)
         working-directory: frontend
-        run: npx eas-cli build --platform android --profile preview --non-interactive --no-wait --message "$RELEASE_NOTES"
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: eas build --platform android --profile preview --non-interactive --no-wait --message "$RELEASE_NOTES"
 
   # Publishes a JS-only OTA update to already-installed builds on the "preview"
   # channel. Runs alongside the full build job (not instead of it) — existing
@@ -84,14 +88,13 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Setup EAS
-        uses: expo/expo-github-action@v9
+        uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # 9.0.3
         with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
+          eas-version: 28.5.0
 
       - name: Install dependencies
         working-directory: frontend
-        run: npm install --legacy-peer-deps
+        run: npm ci --legacy-peer-deps
 
       - name: TypeScript check
         working-directory: frontend
@@ -115,4 +118,6 @@ jobs:
 
       - name: Publish EAS Update (preview channel)
         working-directory: frontend
-        run: npx eas-cli update --branch preview --message "$RELEASE_NOTES" --non-interactive
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: eas update --branch preview --message "$RELEASE_NOTES" --non-interactive
