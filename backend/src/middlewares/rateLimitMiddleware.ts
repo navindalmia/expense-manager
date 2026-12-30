@@ -29,6 +29,9 @@
  *             (loginLockoutService) is the primary brute-force control and this
  *             per-IP brake is the backstop against spraying many accounts.
  *
+ * The API limiter keeps its counts in express-rate-limit's MemoryStore, which has no key cap:
+ * old windows are dropped as time passes instead. The other limiters use the capped store here.
+ *
  * KNOWN LIMITS of the in-memory store (single Render instance only):
  *   - counters reset on every restart, deploy or free-tier sleep/wake;
  *   - with more than one instance each keeps its own counters, so the effective
@@ -36,6 +39,7 @@
  */
 
 import { Request, Response, NextFunction, RequestHandler } from 'express';
+import { rateLimit, MemoryStore } from 'express-rate-limit';
 import { AppError } from '../errors/AppError';
 import { getClientIp } from '../config/clientIp';
 import { verifyToken } from '../utils/jwtHelper';
@@ -85,6 +89,7 @@ function ensureSweepTimer(): void {
 export function resetRateLimitStore(): void {
   rateLimitStore.clear();
   pendingStore.clear();
+  void apiStore.resetAll();
 }
 
 /** Test helper: number of tracked keys. */
@@ -237,12 +242,28 @@ function apiClientKey(req: Request): string {
   return `api:ip:${getClientIp(req)}`;
 }
 
-/** General ceiling for all API requests. Default 900 / 5 min per user or IP. */
-export const rateLimitApi = createRateLimitMiddleware(
-  () => getRateLimitConfig('API'),
-  apiClientKey,
-  { messageKey: 'RATE_LIMIT.API_EXCEEDED' }
-);
+const apiStore = new MemoryStore();
+
+/**
+ * General ceiling for all API requests. Default 900 / 5 min per user or IP.
+ * Uses express-rate-limit (a plain per-window count) so that code scanning can see the limit.
+ * The window length is read once, at startup; the request budget is read on each request.
+ */
+export const rateLimitApi: RequestHandler = rateLimit({
+  windowMs: getRateLimitConfig('API').windowMs,
+  limit: () => getRateLimitConfig('API').maxRequests,
+  keyGenerator: apiClientKey,
+  store: apiStore,
+  skip: () => isRateLimitDisabled(),
+  standardHeaders: false,
+  legacyHeaders: false,
+  handler: (req: Request, res: Response, next: NextFunction): void => {
+    const now = Date.now();
+    const { resetTime } = (req as Request & { rateLimit: { resetTime?: Date } }).rateLimit;
+    const resetAt = resetTime?.getTime() ?? now + getRateLimitConfig('API').windowMs;
+    next(tooManyRequests(res, resetAt, now, 'RATE_LIMIT.API_EXCEEDED'));
+  },
+});
 
 /**
  * FAILED login attempts per IP (backstop against password spraying; the

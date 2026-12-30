@@ -54,7 +54,7 @@ export default function UpdateCheck(): React.JSX.Element {
         onPress={onPress}
         disabled={busy}
         accessibilityRole="button"
-        accessibilityLabel="Check for update"
+        accessibilityLabel="Check for update" // i18n-exempt: staging-only
         testID="update-check-button"
       >
         <Text style={styles.buttonText}>{busy ? 'Working...' : 'Check for update'}</Text>
