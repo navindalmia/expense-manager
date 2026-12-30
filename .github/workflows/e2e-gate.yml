@@ -25,7 +25,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version-file: .nvmrc
       # PR fields go through env, never interpolated into run:.
       - name: UI changes need a browser or Android test
         env:
