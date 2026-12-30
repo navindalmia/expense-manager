@@ -11,6 +11,7 @@ import themeRoutes from "./routes/themeRoutes";
 import labelRoutes from "./routes/labelRoutes";
 import internalRoutes from "./routes/internalRoutes"; // Internal/test endpoints
 import { errorHandler } from "./middlewares/errorHandler"; 
+import { rateLimitApi } from "./middlewares/rateLimitMiddleware";
 import { i18nMiddleware } from "./middlewares/i18nMiddleware";
 import { buildCorsOptions } from "./config/cors";
 import { areInternalRoutesEnabled } from "./config/env";
@@ -27,8 +28,11 @@ app.set("trust proxy", resolveTrustProxy());
 // Middleware
 app.use(helmet());
 app.use(cors(buildCorsOptions()));
-app.use(express.json());
 app.use(i18nMiddleware); // Language detection middleware added here
+// General rate limit: before body parsing so rejected requests cost little; the
+// health check at "/" is outside /api and is never limited.
+app.use("/api", rateLimitApi);
+app.use(express.json());
 
 // Routes
 app.use("/api/auth", authRoutes);

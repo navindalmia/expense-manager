@@ -5,7 +5,9 @@
    "RATE_LIMIT": {
     "EXCEEDED": "Too many requests. Please try again later.",
     "EXCEEDED_one": "Too many attempts from your network. Please try again in {{count}} minute.",
-    "EXCEEDED_other": "Too many attempts from your network. Please try again in {{count}} minutes."
+    "EXCEEDED_other": "Too many attempts from your network. Please try again in {{count}} minutes.",
+    "API_EXCEEDED_one": "Too many requests. Please try again in {{count}} minute.",
+    "API_EXCEEDED_other": "Too many requests. Please try again in {{count}} minutes."
   },
   "AUTH": {
     "ACCOUNT_LOCKED_one": "Too many failed login attempts. Your account is locked. Please try again in {{count}} minute.",
