@@ -18,7 +18,7 @@ describe('useHomeHeaderMenu', () => {
   it('should render the menu with every item', () => {
     const navigation = { setOptions: vi.fn(), navigate: vi.fn() } as unknown as Parameters<typeof useHomeHeaderMenu>[0];
     renderHook(() => useHomeHeaderMenu(navigation, vi.fn(async () => {})));
-    const [options] = vi.mocked(navigation.setOptions).mock.calls[0] as [{ headerRight: () => { props: { items: { key: string }[] } } }];
+    const [options] = vi.mocked(navigation.setOptions).mock.calls[0] as unknown as [{ headerRight: () => { props: { items: { key: string }[] } } }];
     expect(options.headerRight().props.items.map((i) => i.key)).toEqual(['about', 'themes', 'labels', 'categories', 'logout']);
   });
 });
