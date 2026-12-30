@@ -1,9 +1,7 @@
 /**
- * Strings (EN + FR) for the Home menu, About screen and delete-group dialog.
- * The frontend has no i18n layer yet, so the locale is taken from the device.
+ * Strings for the Home menu, About screen and delete-group dialog.
+ * French translations are not added yet (the owner has not asked for that visible change).
  */
-import { isFrenchLocale } from './resolveLocale';
-
 export interface ScreenStrings {
   menu: string;
   build: string;
@@ -30,22 +28,7 @@ const en: ScreenStrings = {
   },
 };
 
-const fr: ScreenStrings = {
-  menu: 'Menu',
-  build: 'Version de build',
-  update: 'Mise à jour',
-  deleteGroup: 'Supprimer le groupe',
-  deleteConfirm: 'Supprimer',
-  deleteCreatorOnlyHint: 'Seul le créateur du groupe peut le supprimer.',
-  deleteMessage: (groupName: string, expenseCount: number): string => {
-    const notice = "Le groupe sera supprimé pour tous les membres. Contactez l'assistance en cas d'erreur.";
-    const question = `Voulez-vous vraiment supprimer « ${groupName} » ?`;
-    if (expenseCount <= 0) return `${question} ${notice}`;
-    const noun = expenseCount === 1 ? 'dépense' : 'dépenses';
-    return `Ce groupe contient ${expenseCount} ${noun}. Sa suppression vous en retirera aussi l'accès. ${notice} ${question}`;
-  },
-};
-
-export function getScreenStrings(locale?: string): ScreenStrings {
-  return isFrenchLocale(locale) ? fr : en;
+/** English only for now: showing French here would change what French devices see today. */
+export function getScreenStrings(): ScreenStrings {
+  return en;
 }

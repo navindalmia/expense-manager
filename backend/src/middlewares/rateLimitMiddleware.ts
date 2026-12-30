@@ -29,6 +29,9 @@
  *             (loginLockoutService) is the primary brute-force control and this
  *             per-IP brake is the backstop against spraying many accounts.
  *
+ * The API limiter keeps its counts in express-rate-limit's MemoryStore, which has no key cap:
+ * old windows are dropped as time passes instead. The other limiters use the capped store here.
+ *
  * KNOWN LIMITS of the in-memory store (single Render instance only):
  *   - counters reset on every restart, deploy or free-tier sleep/wake;
  *   - with more than one instance each keeps its own counters, so the effective
@@ -36,7 +39,7 @@
  */
 
 import { Request, Response, NextFunction, RequestHandler } from 'express';
-import rateLimit, { MemoryStore } from 'express-rate-limit';
+import { rateLimit, MemoryStore } from 'express-rate-limit';
 import { AppError } from '../errors/AppError';
 import { getClientIp } from '../config/clientIp';
 import { verifyToken } from '../utils/jwtHelper';
