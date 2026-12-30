@@ -1,7 +1,8 @@
 /** Edit Group form state, initialisation from the group, validation and save. */
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, type Dispatch, type SetStateAction } from 'react';
 import { Alert } from 'react-native';
 import { updateGroup, type Group } from '../services/groupService';
+import { useGroupFields, type GroupFields } from './useGroupFields';
 import { getGroupFormStrings } from '../i18n/groupFormStrings';
 import { getErrorMessage } from '../utils/errorHandler';
 import { logger } from '../utils/logger';
@@ -16,25 +17,14 @@ interface UseGroupEditFormArgs {
   onClose: () => void;
 }
 
-interface GroupEditForm {
-  name: string;
-  setName: Dispatch<SetStateAction<string>>;
-  description: string;
-  setDescription: Dispatch<SetStateAction<string>>;
-  currency: string;
-  setCurrency: Dispatch<SetStateAction<string>>;
-  errors: Record<string, string>;
-  loading: boolean;
+interface GroupEditForm extends GroupFields {
   handleSave: () => Promise<void>;
 }
 
 export function useGroupEditForm(args: UseGroupEditFormArgs): GroupEditForm {
   const { visible, group, themeId, setThemeId, onSuccess, onClose } = args;
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [currency, setCurrency] = useState('GBP');
-  const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const fields = useGroupFields();
+  const { name, setName, description, setDescription, currency, setCurrency, setErrors, setLoading } = fields;
 
   // Initialize form with group data when modal opens
   useEffect(() => {
@@ -72,5 +62,5 @@ export function useGroupEditForm(args: UseGroupEditFormArgs): GroupEditForm {
     }
   };
 
-  return { name, setName, description, setDescription, currency, setCurrency, errors, loading, handleSave };
+  return { ...fields, handleSave };
 }

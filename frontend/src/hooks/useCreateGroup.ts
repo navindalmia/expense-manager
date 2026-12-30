@@ -1,8 +1,9 @@
 /** Create Group form state, the cancellable create request and the Cancel action. */
-import { useState, useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { Alert } from 'react-native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { http } from '../api/http';
+import { useGroupFields, type GroupFields } from './useGroupFields';
 import { getGroupFormStrings } from '../i18n/groupFormStrings';
 import type { Group } from '../services/groupService';
 import type { RootStackParamList } from '../types/navigation';
@@ -16,15 +17,7 @@ interface UseCreateGroupArgs {
   onCreated: (group: Group) => void;
 }
 
-interface CreateGroupForm {
-  name: string;
-  setName: Dispatch<SetStateAction<string>>;
-  description: string;
-  setDescription: Dispatch<SetStateAction<string>>;
-  currency: string;
-  setCurrency: Dispatch<SetStateAction<string>>;
-  errors: Record<string, string>;
-  loading: boolean;
+interface CreateGroupForm extends GroupFields {
   handleCreate: () => Promise<void>;
   handleCancel: () => void;
 }
@@ -47,11 +40,8 @@ function useCancellation(): { cancelledRef: MutableRefObject<boolean>; abortRef:
 }
 
 export function useCreateGroup({ navigation, themeId, onCreated }: UseCreateGroupArgs): CreateGroupForm {
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [currency, setCurrency] = useState('GBP');
-  const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const fields = useGroupFields();
+  const { name, setName, description, setDescription, currency, setCurrency, setErrors, setLoading } = fields;
   const { cancelledRef, abortRef } = useCancellation();
 
   const handleCreate = useCallback(async () => {
@@ -100,5 +90,5 @@ export function useCreateGroup({ navigation, themeId, onCreated }: UseCreateGrou
     }
   }, [navigation]);
 
-  return { name, setName, description, setDescription, currency, setCurrency, errors, loading, handleCreate, handleCancel };
+  return { ...fields, handleCreate, handleCancel };
 }
