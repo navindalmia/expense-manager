@@ -25,6 +25,7 @@ import { KeyboardInsetView } from '../hooks/useKeyboardInset';
 import AddMemberModal from './AddMemberModal';
 import TypeAheadDropdown, { TypeAheadItem } from './TypeAheadDropdown';
 import { logger } from '../utils/logger';
+import { getScreenStrings } from '../i18n/screenStrings';
 import { getErrorMessage } from '../utils/errorHandler';
 import { alertThenContinue, confirmThenProceed } from '../utils/crossPlatformAlert';
 
@@ -173,8 +174,6 @@ const styles = StyleSheet.create({
   },
 });
 
-const DELETE_CREATOR_ONLY_HINT = 'Only the group creator can delete this group.';
-
 export default function EditGroupModal({
   visible,
   group,
@@ -289,18 +288,13 @@ export default function EditGroupModal({
     }
 
     const expenseCount = group._count?.expenses ?? 0;
-    const removalNotice =
-      'The group will be removed for all members. Contact support if this was a mistake.';
-    const message =
-      expenseCount > 0
-        ? `This group has ${expenseCount} expense${expenseCount === 1 ? '' : 's'}. Deleting the group will remove your access to them too. ${removalNotice} Are you sure you want to delete "${group.name}"?`
-        : `Are you sure you want to delete "${group.name}"? ${removalNotice}`;
+    const message = getScreenStrings().deleteMessage(group.name, expenseCount);
 
     setConfirmingDelete(true);
     confirmThenProceed(
-      'Delete Group',
+      getScreenStrings().deleteGroup,
       message,
-      'Delete',
+      getScreenStrings().deleteConfirm,
       async () => {
         setConfirmingDelete(false);
         setDeleting(true);
@@ -443,20 +437,20 @@ export default function EditGroupModal({
               onPress={handleDelete}
               disabled={isDeleteDisabled}
               accessibilityState={{ disabled: isDeleteDisabled }}
-              accessibilityHint={canDelete ? undefined : DELETE_CREATOR_ONLY_HINT}
+              accessibilityHint={canDelete ? undefined : getScreenStrings().deleteCreatorOnlyHint}
               testID="edit-group-delete-button"
             >
               {deleting ? (
                 <ActivityIndicator color="#fff" />
               ) : (
                 <Text style={[styles.buttonText, styles.deleteButtonText]}>
-                  Delete Group
+                  {getScreenStrings().deleteGroup}
                 </Text>
               )}
             </TouchableOpacity>
             {!canDelete && (
               <Text style={styles.helpText} testID="edit-group-delete-hint">
-                {DELETE_CREATOR_ONLY_HINT}
+                {getScreenStrings().deleteCreatorOnlyHint}
               </Text>
             )}
           </ScrollView>

@@ -13,6 +13,7 @@ import DeviceDiagnostics from '../components/DeviceDiagnostics';
 import WhatsNewSection from '../components/WhatsNewSection';
 import UpdateCheck from '../components/UpdateCheck';
 import { getAboutInfo } from '../utils/aboutInfo';
+import { getScreenStrings } from '../i18n/screenStrings';
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5' },
@@ -52,8 +53,8 @@ export default function AboutScreen(): React.JSX.Element {
         <Text style={styles.environment} testID="about-environment">{`Environment: ${envLabel}`}</Text>
       </View>
       <View style={styles.card}>
-        {info.buildNumber ? <Row id="about-build" label="Build" value={info.buildNumber} /> : null}
-        <Row id="about-update" label="Update" value={updateValue} />
+        {info.buildNumber ? <Row id="about-build" label={getScreenStrings().build} value={info.buildNumber} /> : null}
+        <Row id="about-update" label={getScreenStrings().update} value={updateValue} />
       </View>
       {info.environment === 'staging' ? <UpdateCheck /> : null}
       {info.environment === 'staging' ? <DeviceDiagnostics /> : null}
