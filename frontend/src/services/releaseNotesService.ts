@@ -51,10 +51,20 @@ export function parseTagDate(tag: string): string | null {
   return valid ? `${year}-${month}-${day}` : null;
 }
 
+/** Removes HTML tags, repeating because removing one can join the pieces of another. */
+function stripTags(text: string): string {
+  let current = text;
+  let previous: string;
+  do {
+    previous = current;
+    current = current.replace(/<\/?[a-z][^>]*>/gi, '');
+  } while (current !== previous);
+  return current;
+}
+
 /** Strip paired emphasis, links and HTML tags (lone * _ < > characters stay) so the text is safe to show verbatim as plain text. */
 function toPlainText(line: string): string {
-  return line
-    .replace(/<\/?[a-z][^>]*>/gi, '')
+  return stripTags(line)
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/(\*\*|__)(\S(?:.*?\S)?)\1/g, '$2')
     .replace(/~~(.+?)~~/g, '$1')
