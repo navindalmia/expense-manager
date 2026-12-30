@@ -31,7 +31,7 @@ New builds go to a **staging** app and server first. Read the **[tester guide](d
 | Backend API | Express 5 · TypeScript · Node.js |
 | Database | PostgreSQL 17 · Prisma ORM |
 | Auth | JWT · bcrypt · email verification |
-| Email | SendGrid (prod) · Nodemailer/Ethereal (dev) |
+| Email | SendGrid |
 | i18n | i18next (EN/FR) |
 | Testing | Jest (backend) · Vitest (frontend) · Playwright (E2E) |
 | Infrastructure | Docker (local DB) · Azure (planned deployment) |
@@ -60,7 +60,7 @@ expense-manager/
 - Node.js 18+
 - Docker (for local PostgreSQL)
 - Expo Go app on your phone (for mobile testing)
-- SendGrid account (or use Ethereal for dev email)
+- SendGrid account (needed to send email)
 
 ---
 
@@ -98,7 +98,7 @@ Key variables to set in `.env.local`:
 ```env
 DATABASE_URL=postgresql://admin:admin123@localhost:5432/expense_db?schema=public
 JWT_SECRET=<min 32 chars, random>
-SENDGRID_API_KEY=<your key>        # or omit to use Ethereal in dev
+SENDGRID_API_KEY=<your key>        # without it, email sending fails
 APP_FRONTEND_URL=http://<your-machine-ip>:8081   # for mobile testing on same WiFi
 ```
 

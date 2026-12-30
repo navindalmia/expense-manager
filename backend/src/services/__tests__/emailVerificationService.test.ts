@@ -7,20 +7,6 @@ import {
 import prisma from '../../lib/prisma';
 import { AppError } from '../../errors/AppError';
 
-// Mock nodemailer
-jest.mock('nodemailer', () => ({
-  default: {
-    createTransport: jest.fn(() => ({
-      sendMail: jest.fn().mockResolvedValue({ messageId: 'test@example.com' }),
-    })),
-    createTestAccount: jest.fn().mockResolvedValue({
-      user: 'test@ethereal.email',
-      pass: 'password123',
-    }),
-    getTestMessageUrl: jest.fn((info) => `https://preview-url/${info.messageId}`),
-  },
-}));
-
 describe('Email Verification Service - Backend', () => {
   beforeEach(() => {
     jest.clearAllMocks();
