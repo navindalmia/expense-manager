@@ -14,8 +14,6 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
   Alert,
 } from 'react-native';
@@ -23,6 +21,8 @@ import type { VerifyEmailScreenProps } from '../types/navigation';
 import { verifyEmailToken, resendVerificationEmail } from '../services/emailVerificationService';
 import { logger } from '../utils/logger';
 import { getErrorMessage } from '../utils/errorHandler';
+import StagingBanner from '../components/StagingBanner';
+import KeyboardAwareScroll from '../components/KeyboardAwareScroll';
 
 type Props = VerifyEmailScreenProps;
 
@@ -307,11 +307,7 @@ export default function VerifyEmailScreen({ navigation, route }: Props) {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      style={styles.container}
-    >
-      <ScrollView contentContainerStyle={styles.content}>
+    <KeyboardAwareScroll avoiderStyle={styles.container} header={<StagingBanner padTop />} contentContainerStyle={styles.content}>
         <View style={styles.card}>
           {/* Header */}
           <View style={styles.header}>
@@ -436,8 +432,7 @@ export default function VerifyEmailScreen({ navigation, route }: Props) {
             </>
           )}
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardAwareScroll>
   );
 }
 

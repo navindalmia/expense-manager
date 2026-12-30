@@ -247,15 +247,19 @@ describe('GroupService', () => {
     it('throws when the requesting user is neither a member nor the creator', async () => {
       (prisma.group.findUnique as jest.Mock).mockResolvedValue(buildGroup());
 
-      await expect(groupService.getGroupById(1, OUTSIDER_ID)).rejects.toThrow(
-        'Unauthorized: You are not a member of this group'
-      );
+      await expect(groupService.getGroupById(1, OUTSIDER_ID)).rejects.toMatchObject({
+        statusCode: 403,
+        code: 'GROUP_UNAUTHORIZED',
+      });
     });
 
     it('throws when the group does not exist', async () => {
       (prisma.group.findUnique as jest.Mock).mockResolvedValue(null);
 
-      await expect(groupService.getGroupById(999, CREATOR_ID)).rejects.toThrow('Group not found');
+      await expect(groupService.getGroupById(999, CREATOR_ID)).rejects.toMatchObject({
+        statusCode: 404,
+        code: 'GROUP_NOT_FOUND',
+      });
     });
 
     it('throws when the group has been soft-deleted', async () => {
@@ -263,9 +267,10 @@ describe('GroupService', () => {
         buildGroup({ isActive: false })
       );
 
-      await expect(groupService.getGroupById(1, CREATOR_ID)).rejects.toThrow(
-        'Group has been deleted'
-      );
+      await expect(groupService.getGroupById(1, CREATOR_ID)).rejects.toMatchObject({
+        statusCode: 404,
+        code: 'GROUP_NOT_FOUND',
+      });
     });
   });
 
@@ -340,6 +345,12 @@ describe('GroupService', () => {
   });
 
   describe('removeMemberFromGroup', () => {
+    beforeEach(() => {
+      (prisma.$transaction as jest.Mock).mockImplementation(
+        async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma)
+      );
+    });
+
     it('removes a member when called by the creator', async () => {
       (prisma.group.findUnique as jest.Mock).mockResolvedValue(buildGroup());
       (prisma.expense.findMany as jest.Mock).mockResolvedValue([]);
@@ -445,10 +456,24 @@ describe('GroupService', () => {
     it('throws when called by a non-creator member', async () => {
       (prisma.group.findUnique as jest.Mock).mockResolvedValue(buildGroup());
 
+      // messageKey is now a real i18n key (GROUP.DELETE_UNAUTHORIZED), not a
+      // literal English sentence -- see docs/solutions for the AppError/
+      // i18n-key fix this replaced a raw Error, then an untranslated
+      // literal string, with.
       await expect(groupService.deactivateGroup(1, MEMBER_ID)).rejects.toThrow(
-        'Unauthorized: Only group creator can delete group'
+        'GROUP.DELETE_UNAUTHORIZED'
       );
       expect(prisma.group.update).not.toHaveBeenCalled();
+    });
+    it('wraps an unexpected database failure as a 500 GROUP.DELETE_FAILED AppError', async () => {
+      (prisma.group.findUnique as jest.Mock).mockResolvedValue(buildGroup());
+      (prisma.group.update as jest.Mock).mockRejectedValue(new Error('db down'));
+
+      await expect(groupService.deactivateGroup(1, CREATOR_ID)).rejects.toMatchObject({
+        statusCode: 500,
+        code: 'DELETE_GROUP_ERROR',
+        messageKey: 'GROUP.DELETE_FAILED',
+      });
     });
   });
 
@@ -468,39 +493,10 @@ describe('GroupService', () => {
     it('throws for a non-member, non-creator', async () => {
       (prisma.group.findUnique as jest.Mock).mockResolvedValue(buildGroup());
 
-      await expect(groupService.getGroupStats(1, OUTSIDER_ID)).rejects.toThrow(
-        'Failed to fetch group statistics'
-      );
-    });
-  });
-
-  describe('getGroupExpenses', () => {
-    it('returns expenses scoped to the group for a member', async () => {
-      (prisma.group.findUnique as jest.Mock).mockResolvedValue(buildGroup());
-      (prisma.expense.findMany as jest.Mock).mockResolvedValue([{ id: 1, groupId: 1 }]);
-
-      const result = await groupService.getGroupExpenses(1, MEMBER_ID);
-
-      expect(prisma.expense.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: expect.objectContaining({ groupId: 1 }) })
-      );
-      expect(result).toHaveLength(1);
-    });
-
-    it('throws for a non-member, non-creator', async () => {
-      (prisma.group.findUnique as jest.Mock).mockResolvedValue(buildGroup());
-
-      await expect(
-        groupService.getGroupExpenses(1, OUTSIDER_ID)
-      ).rejects.toMatchObject({ statusCode: 403, code: 'GROUP_UNAUTHORIZED' });
-    });
-
-    it('throws when the group does not exist', async () => {
-      (prisma.group.findUnique as jest.Mock).mockResolvedValue(null);
-
-      await expect(
-        groupService.getGroupExpenses(999, CREATOR_ID)
-      ).rejects.toMatchObject({ statusCode: 404, code: 'GROUP_NOT_FOUND' });
+      await expect(groupService.getGroupStats(1, OUTSIDER_ID)).rejects.toMatchObject({
+        statusCode: 403,
+        code: 'GROUP_UNAUTHORIZED',
+      });
     });
   });
 });

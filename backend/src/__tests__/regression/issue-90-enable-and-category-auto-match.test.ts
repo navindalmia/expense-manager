@@ -75,12 +75,12 @@ describe('category auto-match from the title', () => {
   it('should prefer the most-used category in history over the keyword dictionary', async () => {
     m('category').findMany.mockResolvedValue([{ id: 7, code: 'OTHER' }, { id: 8, code: 'ENTERTAINMENT' }]);
     const s = await expenseService.suggestCategoryForTitle(1, 'dinner', [match(1, 8), match(2, 7), match(3, 7)]);
-    expect(s).toEqual({ categoryId: 7, code: 'OTHER', source: 'history' });
+    expect(s).toEqual({ categoryId: 7, code: 'OTHER', source: 'history', category: { id: 7, code: 'OTHER' } });
   });
 
   it('should match plural keywords when there is no usable history', async () => {
     m('category').findFirst.mockResolvedValue({ id: 2, code: 'FOOD' });
     const s = await expenseService.suggestCategoryForTitle(1, 'dinners', []);
-    expect(s).toEqual({ categoryId: 2, code: 'FOOD', source: 'keyword' });
+    expect(s).toEqual({ categoryId: 2, code: 'FOOD', source: 'keyword', category: { id: 2, code: 'FOOD' } });
   });
 });

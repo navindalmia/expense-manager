@@ -6,7 +6,7 @@
  * Shows loading, error, and empty states.
  */
 
-import React, { useState, useEffect, useCallback, memo } from 'react';
+import React, { useState, useEffect, useCallback, useRef, memo } from 'react';
 import {
   View,
   Text,
@@ -16,6 +16,9 @@ import {
   StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import StagingBanner from '../components/StagingBanner';
+import HomeMenu from '../components/HomeMenu';
+import { getHomeMenuItems } from '../components/homeMenuItems';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../types/navigation';
@@ -210,56 +213,40 @@ function HomeScreen({ navigation }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [selectedGroupForEdit, setSelectedGroupForEdit] = useState<Group | null>(null);
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
 
   /**
-   * Set up header with logout button
+   * Set up the header's overflow menu (items: components/homeMenuItems.ts)
    */
   useEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <TouchableOpacity
-            onPress={() => navigation.navigate('ManageThemes')}
-            style={{ marginRight: 16 }}
-            testID="home-manage-themes-button"
-          >
-            <Text style={{ color: '#0066cc', fontSize: 14, fontWeight: '600' }}>
-              Themes
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => navigation.navigate('ManageLabels')}
-            style={{ marginRight: 16 }}
-            testID="home-manage-labels-button"
-          >
-            <Text style={{ color: '#0066cc', fontSize: 14, fontWeight: '600' }}>
-              Labels
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={logout}
-            style={{ marginRight: 16 }}
-            testID="home-logout-button"
-          >
-            <Text style={{ color: '#0066cc', fontSize: 14, fontWeight: '600' }}>
-              Logout
-            </Text>
-          </TouchableOpacity>
-        </View>
+        <HomeMenu items={getHomeMenuItems(navigation.navigate, logout)} />
       ),
     });
   }, [navigation, logout]);
 
   /**
-   * Fetch all groups from backend
+   * Monotonic request id: only the newest fetch may write state, so a slow
+   * older response can never overwrite a newer one or an optimistic merge.
    */
-  const loadGroups = useCallback(async () => {
+  const latestRequestRef = useRef(0);
+
+  /**
+   * Fetch all groups from backend.
+   * `silent` (background refresh): no error screen, keeps the current list on failure.
+   */
+  const loadGroups = useCallback(async (options: { silent?: boolean } = {}) => {
+    const silent = options.silent === true;
+    const requestId = ++latestRequestRef.current;
+    const isStale = () => requestId !== latestRequestRef.current;
     try {
-      setError(null);
+      if (!silent) setError(null);
       const response = await http.get('/groups');
+      if (isStale()) return;
       setGroups(response.data.data || []);
     } catch (err: any) {
+      if (isStale()) return;
       // Handle expired token - logout and redirect to login
       if (err?.status === 401 || err?.data?.error === 'AUTH_FAILED') {
         logger.info('Token expired, logging out', {
@@ -270,6 +257,13 @@ function HomeScreen({ navigation }: Props) {
         return;
       }
 
+      if (silent) {
+        logger.error('Failed to refresh groups', err, {
+          screen: 'HomeScreen',
+          action: 'refreshGroups',
+        });
+        return;
+      }
       const errorMessage = getErrorMessage(err);
       setError(errorMessage);
       logger.error('Failed to load groups', err, {
@@ -277,8 +271,10 @@ function HomeScreen({ navigation }: Props) {
         action: 'loadGroups',
       });
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (!isStale()) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [logout]);
 
@@ -318,6 +314,33 @@ function HomeScreen({ navigation }: Props) {
     logger.info('Group updated in list', {
       groupId: updatedGroup.id,
       name: updatedGroup.name,
+    });
+
+    // Then reconcile with the server (counts, totals); the merge above is only the instant update
+    loadGroups({ silent: true });
+  }, [loadGroups]);
+
+  /**
+   * Edit Group modal closed without a success callback (e.g. closed during the
+   * Add Member success window): members may still have changed, so refetch.
+   */
+  const handleEditClose = useCallback(() => {
+    setEditModalVisible(false);
+    setSelectedGroupForEdit(null);
+    loadGroups({ silent: true });
+  }, [loadGroups]);
+
+  /**
+   * Handle group deletion - remove from list and close modal
+   */
+  const handleGroupDeleted = useCallback((deletedGroupId: number) => {
+    setGroups((prevGroups) => prevGroups.filter((g) => g.id !== deletedGroupId));
+
+    setEditModalVisible(false);
+    setSelectedGroupForEdit(null);
+
+    logger.info('Group removed from list after deletion', {
+      groupId: deletedGroupId,
     });
   }, []);
 
@@ -447,6 +470,7 @@ function HomeScreen({ navigation }: Props) {
       style={styles.container}
       testID="home-screen"
     >
+      <StagingBanner />
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
           <Text 
@@ -505,11 +529,10 @@ function HomeScreen({ navigation }: Props) {
       <EditGroupModal
         visible={editModalVisible}
         group={selectedGroupForEdit}
-        onClose={() => {
-          setEditModalVisible(false);
-          setSelectedGroupForEdit(null);
-        }}
+        onClose={handleEditClose}
         onSuccess={handleEditSuccess}
+        onDeleted={handleGroupDeleted}
+        currentUserId={user?.id}
       />
     </SafeAreaView>
   );

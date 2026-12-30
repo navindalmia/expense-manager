@@ -8,9 +8,11 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { View, Modal, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { KeyboardInsetView } from '../hooks/useKeyboardInset';
+import { View, Modal, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getErrorMessage } from '../utils/errorHandler';
+import NameInput from './NameInput';
 
 interface RenameModalProps {
   visible: boolean;
@@ -20,6 +22,9 @@ interface RenameModalProps {
   onSave: (name: string) => Promise<void>;
   onCancel: () => void;
   testIDPrefix?: string;
+  saveText?: string;
+  cancelText?: string;
+  placeholder?: string;
 }
 
 const styles = StyleSheet.create({
@@ -42,7 +47,7 @@ export default function RenameModal({
   initialName,
   onSave,
   onCancel,
-  testIDPrefix = 'rename',
+  testIDPrefix = 'rename', saveText = 'Save', cancelText = 'Cancel', placeholder = 'Enter a name...',
 }: RenameModalProps) {
   const [name, setName] = useState(initialName);
   const [submitting, setSubmitting] = useState(false);
@@ -76,11 +81,12 @@ export default function RenameModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+    <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={onCancel}>
       <SafeAreaView style={styles.backdrop}>
+        <KeyboardInsetView style={{ flex: 1, justifyContent: 'center' }}>
         <View style={styles.card}>
           <Text style={styles.title}>{title}</Text>
-          <TextInput
+          <NameInput
             style={styles.input}
             value={name}
             onChangeText={(text) => {
@@ -89,7 +95,7 @@ export default function RenameModal({
             }}
             editable={!submitting}
             autoFocus
-            placeholder="Enter a name..."
+            placeholder={placeholder}
             testID={`${testIDPrefix}-input`}
           />
           {error && (
@@ -104,7 +110,7 @@ export default function RenameModal({
               disabled={submitting}
               testID={`${testIDPrefix}-cancel-button`}
             >
-              <Text style={styles.cancelText}>Cancel</Text>
+              <Text style={styles.cancelText}>{cancelText}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.saveButton, (submitting || !trimmed) && styles.saveButtonDisabled]}
@@ -112,10 +118,11 @@ export default function RenameModal({
               disabled={submitting || !trimmed}
               testID={`${testIDPrefix}-save-button`}
             >
-              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveText}>Save</Text>}
+              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveText}>{saveText}</Text>}
             </TouchableOpacity>
           </View>
         </View>
+        </KeyboardInsetView>
       </SafeAreaView>
     </Modal>
   );

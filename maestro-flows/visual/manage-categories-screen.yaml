@@ -1,0 +1,6 @@
+appId: com.navindalmia.expensemanager
+---
+# Manage Categories (plan U8): built-ins read-only, the user's own category with Edit/Disable.
+- runFlow: ../shared/manage-categories-open.yaml
+- assertVisible: "QA Category"
+- assertScreenshot: "manage-categories-screen"

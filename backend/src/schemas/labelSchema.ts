@@ -6,13 +6,16 @@
  */
 
 import { z } from 'zod';
+import { withoutEmoji } from './nameRules';
 
 export const labelNameSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, 'Label name is required')
-    .max(50, 'Label name must be less than 50 characters'),
+  name: withoutEmoji(
+    z
+      .string()
+      .trim()
+      .min(1, 'Label name is required')
+      .max(50, 'Label name must be less than 50 characters')
+  ),
 });
 
 export type LabelNameRequest = z.infer<typeof labelNameSchema>;

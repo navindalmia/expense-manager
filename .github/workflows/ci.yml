@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [master]
+    branches: [master, staging]
 
 # Least privilege: no job here needs to write to the repo, PRs or packages (deploy uses a Render secret via curl).
 permissions:
@@ -106,6 +106,35 @@ jobs:
         env:
           BEFORE_SHA: ${{ github.event.before }}
 
+  # Principles ratchet: fails only on NEW violations a PR introduces (any, raw Error, console.*, hardcoded JSX strings,
+  # unauthenticated/unvalidated routes, growth of big functions/files, duplicated blocks, untested new services).
+  # Existing debt is frozen in scripts/principles-baseline.json. No database, no secrets. Named like an advisory
+  # check but a normal failing job, so the owner can mark "principles-check" as required in branch protection.
+  principles-check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Fetch PR base
+        run: git fetch --no-tags origin "$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+      - name: Principles ratchet (new violations only)
+        run: node scripts/principles-check.js --base "origin/$BASE_REF" --require-jscpd --json principles-result.json
+        env:
+          BASE_REF: ${{ github.base_ref }}
+      - name: Markdown report
+        if: always()
+        run: node scripts/principles-check.js --base "origin/$BASE_REF" --report --skip-jscpd >> "$GITHUB_STEP_SUMMARY" || true
+        env:
+          BASE_REF: ${{ github.base_ref }}
+
   # Regression pack, part 2 (real browser + real backend + real Postgres): e2e/regression/*.spec.ts.
   e2e-regression:
     runs-on: ubuntu-latest
@@ -158,6 +187,12 @@ jobs:
           npx prisma generate
           npm run migrate:deploy
           npm run seed
+      # Real-Postgres check of the atomic lockout statement (opt-in test; the fake used by unit tests cannot prove the SQL).
+      - name: Lockout SQL integration test (real Postgres)
+        working-directory: backend
+        run: npx jest src/__tests__/integration
+        env:
+          LOCKOUT_IT_DATABASE_URL: postgresql://ci:ci@localhost:5432/expense_manager_e2e?schema=public
       - name: Start backend on :4000
         working-directory: backend
         run: |
@@ -265,18 +300,44 @@ jobs:
     if: github.ref == 'refs/heads/master' && github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger Render deploy
-        run: |
-          curl -f -X POST \
-            -H "Authorization: Bearer ${{ secrets.RENDER_API_KEY }}" \
-            -H "Content-Type: application/json" \
-            -d '{"clearCache":"do_not_clear"}' \
-            https://api.render.com/v1/services/srv-d9n52drl550s739au83g/deploys
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+      - name: Trigger Render deploy and wait until it is live
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: bash scripts/render-deploy-verify.sh deploy srv-d9n52drl550s739au83g
+      - name: Smoke test production health
+        # Skips with a warning if repo variable PROD_API_URL is unset.
+        env:
+          PROD_API_URL: ${{ vars.PROD_API_URL }}
+        run: bash scripts/render-deploy-verify.sh smoke "$PROD_API_URL"
+
+  # Staging CD. INERT until the owner sets repo variable STAGING_ENABLED=true
+  # (and creates the Render staging service + secrets) - merging this job
+  # changes nothing for production. See docs/staging-environment.md.
+  deploy-staging:
+    needs: [backend-test, frontend-test]
+    if: vars.STAGING_ENABLED == 'true' && github.ref == 'refs/heads/staging' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    env:
+      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+      RENDER_STAGING_SERVICE_ID: ${{ secrets.RENDER_STAGING_SERVICE_ID }}
+      STAGING_API_URL: ${{ vars.STAGING_API_URL }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+      - name: Trigger Render staging deploy and wait until it is live
+        run: bash scripts/render-deploy-verify.sh deploy "$RENDER_STAGING_SERVICE_ID"
+      - name: Smoke test staging health
+        run: bash scripts/render-deploy-verify.sh smoke "$STAGING_API_URL"
 
   # Maestro sharding: the number of parallel e2e-mobile shards is configured HERE
   # and only here. Wall-clock shrinks roughly by the shard count, but total
   # Actions minutes grow roughly by the same factor (each shard boots its own
-  # emulator + builds the debug APK, ~9 min fixed cost each), so raise it only
+  # emulator and installs the shared prebuilt APK; the Gradle build is paid once in
+  # e2e-mobile-build), so raise it only
   # while the queue time matters. Flows are split deterministically by sorted
   # filename (scripts/maestro-shards.js).
   e2e-mobile-plan:
@@ -296,6 +357,50 @@ jobs:
           echo "matrix=$(node scripts/maestro-shards.js matrix "$MAESTRO_SHARD_COUNT")" >> "$GITHUB_OUTPUT"
           echo "count=$MAESTRO_SHARD_COUNT" >> "$GITHUB_OUTPUT"
 
+  # Builds the debug APK ONCE (Gradle is ~8 min) and shares it with every shard
+  # via an artifact, so shards only boot an emulator, install and run Maestro.
+  # The debug APK loads JS from Metro at runtime (shards still start Metro),
+  # so no JS bundle / API URL is baked in. Built for x86_64 only (the shard
+  # emulator ABI) which also shortens the native build.
+  e2e-mobile-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      # Pin the JDK: ubuntu-latest's default moved to JDK 25, which the
+      # Gradle/Groovy in RN 0.81 / Expo SDK 54 cannot parse ("Unsupported
+      # class file major version 69"). RN 0.81 and Expo SDK 54 docs require 17.
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5.2.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Log Java version
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME"
+          java -version
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm install --legacy-peer-deps
+      - name: Generate native Android project
+        working-directory: frontend
+        run: npx expo prebuild --platform android --no-install
+      - name: Build debug APK
+        working-directory: frontend/android
+        run: ./gradlew assembleDebug -PreactNativeArchitectures=x86_64
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-debug-apk
+          path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 3
+
   e2e-mobile-shard:
     # U6: runs maestro-flows/visual/ (U4 visual-regression + U5 accessibility,
     # verified locally 2026-08-31 - see docs/plans/2026-08-22-001-feat-ci-visual-regression-a11y-gates-plan.md)
@@ -303,8 +408,8 @@ jobs:
     # backend-test/frontend-test (runs in parallel).
     #
     # UPDATED 2026-09-22: this job's overall conclusion is now derived from
-    # the "Report Maestro test result" step below, not from the "Build debug
-    # APK and run Maestro suite" step's own conclusion - that step now runs
+    # the "Report Maestro test result" step below, not from the "Install prebuilt
+    # APK and run Maestro suite on an Android emulator" step's own conclusion - that step now runs
     # with continue-on-error: true precisely because its automatic teardown
     # can hang on the confirmed, unfixable upstream
     # reactivecircus/android-emulator-runner#385 bug (see that step's
@@ -329,7 +434,7 @@ jobs:
     # see that folder's README (REQUIRE_EMAIL_VERIFICATION=false makes its
     # target UI unreachable in the current app config).
     name: e2e-mobile-shard (${{ matrix.shard }}/${{ needs.e2e-mobile-plan.outputs.count }})
-    needs: e2e-mobile-plan
+    needs: [e2e-mobile-plan, e2e-mobile-build]
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.e2e-mobile-plan.outputs.matrix) }}
@@ -387,18 +492,6 @@ jobs:
           cache-dependency-path: |
             backend/package-lock.json
             frontend/package-lock.json
-      # Pin the JDK: ubuntu-latest's default moved to JDK 25, which the
-      # Gradle/Groovy in RN 0.81 / Expo SDK 54 cannot parse ("Unsupported
-      # class file major version 69"). RN 0.81 and Expo SDK 54 docs require 17.
-      - name: Set up JDK 17
-        uses: actions/setup-java@v5.2.0
-        with:
-          distribution: temurin
-          java-version: "17"
-      - name: Log Java version
-        run: |
-          echo "JAVA_HOME=$JAVA_HOME"
-          java -version
       - name: Install backend dependencies
         working-directory: backend
         run: npm ci
@@ -495,7 +588,14 @@ jobs:
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm install --legacy-peer-deps
+      - name: Download prebuilt debug APK
+        uses: actions/download-artifact@v4
+        with:
+          name: e2e-debug-apk
+          path: apk
       - name: Install Maestro CLI
+        env:
+          MAESTRO_VERSION: "2.14.0"
         run: |
           curl -Ls "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
@@ -504,7 +604,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Build debug APK and run Maestro suite on an Android emulator
+      - name: Install prebuilt APK and run Maestro suite on an Android emulator
         # Step-level cap tighter than the job's own timeout-minutes: 25.
         # Confirmed 2026-09-01 (runs 33502440934, 33506976320, 33510026360)
         # that reactivecircus/android-emulator-runner's own "Terminate
@@ -563,11 +663,20 @@ jobs:
         # failure.
         # Raised 18 -> 30 (2026-09-26, run 36242232847): with 9 flows one
         # whole-suite attempt takes ~6min (measured: 12:42:07 -> 12:48:31),
-        # so 3 attempts after the ~9min build need ~27min; 18 cut attempt 2
-        # off mid-run.
-        timeout-minutes: 25
+        # so 3 attempts of the whole suite need ~18min of flows alone; 18 total cut
+        # attempt 2 off mid-run (that run still built the APK in-step).
+        # 2026-10-24 (run 40102405392, #129): with the APK prebuilt the flows of a
+        # shard finish ~9min after this step starts, but the emulator-runner
+        # teardown hang above then holds the step until this cap, so the cap IS the
+        # wall-clock cost of every shard. 15 = ~9min of flows + retry headroom.
+        # Raise it only if a shard's flows genuinely need longer.
+        # 2026-10-25 (#129 review): 15 did not cover the whole step. Budget =
+        # emulator boot + wait-on (up to 120s) + Metro warm-up (curl -m 240) + APK
+        # install + flows with up to 3 attempts each. Raised to 20. UNMEASURED:
+        # re-tune after timing a few real runs.
+        timeout-minutes: 20
         continue-on-error: true
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
           target: google_apis
@@ -641,7 +750,7 @@ jobs:
           # while a transient system dialog won't. Reruns all 3 flows on any
           # single failure (Maestro doesn't retry per-flow), but each attempt
           # only takes ~1.5min so 3 attempts still comfortably fits the
-          # timeout-minutes: 18 budget alongside the ~9min build.
+          # step budget (the APK is prebuilt and shared).
           #
           # UPDATED 2026-09-22: the very last thing this script does is
           # write the real exit code of the build+test pipeline above to
@@ -669,9 +778,16 @@ jobs:
           # were regenerated from real CI-emulator screenshots (run 36263266511's
           # maestro-debug-output artifact) so the 95% threshold is meaningful here -
           # do not loosen it. See scripts/run-maestro-ci.sh.
+          # The emulator's own network sometimes boots unreachable (10.0.2.2 gives
+          # "Network is unreachable"), so the app reaches Metro (metro.host) and the
+          # backend (.env.development.local) as localhost through `adb reverse`.
+          # Metro's stdio is detached below so it cannot hold the step's output pipe open;
+          # that made this step hang to its 20 min cap (android-emulator-runner#385).
+          # Measured 21 min -> 9-11 min per shard.
           script: >
             set -m;
-            npx expo start & METRO_PID=$!;
+            echo "EXPO_PUBLIC_API_BASE_URL=http://127.0.0.1:4000/api" > .env.development.local;
+            npx expo start > "$GITHUB_WORKSPACE/metro.log" 2>&1 < /dev/null & METRO_PID=$!;
             trap 'kill -- -"$METRO_PID" 2>/dev/null || kill "$METRO_PID" 2>/dev/null || true; ./android/gradlew --stop 2>/dev/null || true' EXIT;
             adb shell settings put global hide_error_dialogs 1;
             adb root || true;
@@ -685,11 +801,16 @@ jobs:
             adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4;
             adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false;
             npx wait-on tcp:8081 --timeout 120000 &&
-            npx expo run:android --variant debug --no-bundler &&
+            bash ../scripts/warm-metro-android.sh &&
+            adb install -r ../apk/app-debug.apk &&
             adb reverse tcp:8081 tcp:8081 &&
+            adb reverse tcp:4000 tcp:4000 &&
+            adb shell setprop metro.host 127.0.0.1 &&
+            bash ../scripts/probe-metro-android.sh &&
             bash ../scripts/run-maestro-ci.sh;
             code=$?;
             echo "$code" > "$GITHUB_WORKSPACE/maestro-result.txt";
+            bash ../scripts/kill-emulator-android.sh;
             exit "$code"
       - name: Report Maestro test result (source of truth for this job's conclusion)
         # Runs regardless of whether the previous step's own conclusion was
