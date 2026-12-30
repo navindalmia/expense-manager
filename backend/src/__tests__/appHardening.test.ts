@@ -31,7 +31,7 @@ async function withServer<T>(app: Express, fn: (base: string) => Promise<T>): Pr
 }
 
 /** Prisma mock instance belonging to the most recently loaded app (resetModules makes new ones). */
-function prismaMock(): { currency: { create: jest.Mock; findMany: jest.Mock } } {
+function prismaMock(): { currency: { create: jest.Mock; findMany: jest.Mock }; user: { findUnique: jest.Mock } } {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   return require('../lib/prisma').default;
 }
@@ -118,6 +118,7 @@ describe('POST /api/currencies', () => {
   it('should return 201 with a valid token', async () => {
     const app = loadApp({});
     prismaMock().currency.create.mockResolvedValue({ id: 1, code: 'XYZ', label: 'Test' });
+    prismaMock().user.findUnique.mockResolvedValue({ isActive: true });
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const token: string = require('../utils/jwtHelper').generateToken(1);
     await withServer(app, async (base) => {

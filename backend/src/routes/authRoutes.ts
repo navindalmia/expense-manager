@@ -7,7 +7,7 @@
 import { Router } from 'express';
 import * as authController from '../controllers/authController';
 import { clientIpDiagnostics } from '../middlewares/clientIpDiagnostics';
-import { authMiddleware } from '../middlewares/authMiddleware';
+import { authenticate } from '../middlewares/activeAccountMiddleware';
 import {
   rateLimitLogin,
   rateLimitSignup,
@@ -37,7 +37,7 @@ router.post('/login', clientIpDiagnostics, rateLimitLogin, authController.login)
  * GET /api/auth/me
  * Protected: Requires valid JWT token
  */
-router.get('/me', authMiddleware, authController.getCurrentUser);
+router.get('/me', authenticate, authController.getCurrentUser);
 
 /**
  * User logout
@@ -45,7 +45,7 @@ router.get('/me', authMiddleware, authController.getCurrentUser);
  * Protected: Requires valid JWT token
  */
 // principles-exempt: P5-route-validation logout takes no request body (pre-existing; surfaced when this file was edited)
-router.post('/logout', authMiddleware, authController.logout);
+router.post('/logout', authenticate, authController.logout);
 
 /**
  * Verify email with token

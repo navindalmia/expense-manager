@@ -35,6 +35,7 @@ describe('issue #157: currency creation requires authentication', () => {
   });
 
   it('should still create a currency for an authenticated caller', async () => {
+    (prisma.user.findUnique as jest.Mock).mockResolvedValue({ isActive: true });
     (prisma.currency.create as jest.Mock).mockResolvedValue({ id: 1, code: 'XYZ', label: 'Test' });
     expect((await post(`Bearer ${generateToken(1)}`)).status).toBe(201);
   });

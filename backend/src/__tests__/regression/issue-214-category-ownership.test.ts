@@ -45,6 +45,7 @@ describe('issue #214: category ownership', () => {
       { id: 3, code: 'CUSTOM_GYM', label: 'Gym', userId: OWNER, isActive: false },
       { id: 4, code: 'CUSTOM_SQUASH', label: 'Squash', userId: OTHER, isActive: true },
     ];
+    (prisma.user.findUnique as jest.Mock).mockResolvedValue({ isActive: true });
     (prisma.category.findUnique as jest.Mock).mockImplementation(async ({ where }: { where: { id: number } }) =>
       rows.find((r) => r.id === where.id) ?? null
     );

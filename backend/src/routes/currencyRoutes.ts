@@ -10,7 +10,7 @@
  */
 
 import { Router } from 'express';
-import { authMiddleware } from '../middlewares/authMiddleware';
+import { authenticate } from '../middlewares/activeAccountMiddleware';
 import * as currencyController from '../controllers/currencyController';
 
 const router = Router();
@@ -32,6 +32,6 @@ router.get('/', currencyController.getCurrencies);
  * Requires a valid JWT. There is no admin role in the schema yet; restrict to
  * admins when one is introduced. No client currently calls this endpoint.
  */
-router.post('/', authMiddleware, currencyController.createCurrency);
+router.post('/', authenticate, currencyController.createCurrency);
 
 export default router;

@@ -10,7 +10,8 @@
   },
   "AUTH": {
     "ACCOUNT_LOCKED_one": "Trop de tentatives de connexion échouées. Votre compte est verrouillé. Veuillez réessayer dans {{count}} minute.",
-    "ACCOUNT_LOCKED_other": "Trop de tentatives de connexion échouées. Votre compte est verrouillé. Veuillez réessayer dans {{count}} minutes."
+    "ACCOUNT_LOCKED_other": "Trop de tentatives de connexion échouées. Votre compte est verrouillé. Veuillez réessayer dans {{count}} minutes.",
+    "ACCOUNT_INACTIVE": "Ce compte a été désactivé."
   },
   "VALIDATION": {
     "ERROR": "La validation a échoué. Veuillez vérifier vos données.",
