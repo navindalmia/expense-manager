@@ -231,3 +231,5 @@ describe('issue #45: screen-level root containers apply safe-area insets', () =>
     expect(src).toMatch(/<\/SafeAreaView>/);
   });
 });
+
+// The CreateExpenseScreen source check was removed when that screen was deleted (#187).
