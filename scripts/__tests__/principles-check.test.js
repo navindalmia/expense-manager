@@ -332,3 +332,13 @@ test('improvements below the baseline are reported', () => {
   w('backend/src/legacy.ts', 'export const old: any = 1;\n');
   assert.equal(check().improvements.length, 1);
 });
+
+test('report table escapes backslashes before pipes', () => {
+  const report = pc.formatReport({
+    ok: false, base: 'abcdef1234567890', baselineSource: 'file', warnings: [], improvements: [], exemptRules: [],
+    findings: [{ rule: 'P1-any', file: 'a.ts', line: 1, text: 'x \\| y' }],
+  });
+  assert.ok(report.includes('x \\\\\\| y'), report);
+});
+
+// Covers CodeQL alert #88; kept here because principles-check is a CI helper script.

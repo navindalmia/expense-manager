@@ -552,7 +552,7 @@ function formatReport(res) {
     `Base \`${res.base.slice(0, 10)}\`, baseline from ${res.baselineSource}. Only NEW violations fail; existing debt is frozen in the baseline.`, ''];
   if (res.findings.length || res.warnings.length) {
     L.push('| Level | Rule | Location | Detail |', '|---|---|---|---|');
-    const esc = (s) => String(s).replace(/\|/g, '\\|').replace(/`/g, "'");
+    const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/`/g, "'");
     for (const f of res.findings) L.push(`| FAIL | ${f.rule} | \`${f.file}:${f.line}\` | ${esc(f.text)} |`);
     for (const w of res.warnings) L.push(`| warn | ${w.rule} | \`${w.file}:${w.line}\` | ${esc(w.text)} |`);
   } else L.push('No new violations and no warnings.');

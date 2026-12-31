@@ -192,3 +192,12 @@ test('parseUpdateGroup reads the group from eas update --json output', () => {
   assert.equal(parseUpdateGroup('not json'), '');
   assert.equal(parseUpdateGroup('[]'), '');
 });
+
+test('check notes never keep a comment opener from nested or unclosed comments', () => {
+  const { extractCheckNotes } = require('../eas-release-notes');
+  for (const body of ['## What to check\nOpen Themes <!<!-- x -->-- hidden -->\n', '## What to check\nOpen Themes\n<!-- never closed\n']) {
+    const notes = extractCheckNotes(body);
+    assert.doesNotMatch(notes, /<!--/);
+    assert.match(notes, /^Open Themes/);
+  }
+});
