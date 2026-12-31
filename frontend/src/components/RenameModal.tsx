@@ -8,9 +8,12 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { View, Modal, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { KeyboardInsetView } from '../hooks/useKeyboardInset';
+import { View, Modal, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getErrorMessage } from '../utils/errorHandler';
+import NameInput from './NameInput';
+import ModalActions from './ModalActions';
 
 interface RenameModalProps {
   visible: boolean;
@@ -20,6 +23,9 @@ interface RenameModalProps {
   onSave: (name: string) => Promise<void>;
   onCancel: () => void;
   testIDPrefix?: string;
+  saveText?: string;
+  cancelText?: string;
+  placeholder?: string;
 }
 
 const styles = StyleSheet.create({
@@ -28,12 +34,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '700', color: '#000', marginBottom: 12 },
   input: { borderWidth: 1, borderColor: '#e0e0e0', borderRadius: 4, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, color: '#333' },
   errorText: { color: '#cc0000', fontSize: 12, marginTop: 6 },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 16, gap: 10 },
-  cancelButton: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 6, backgroundColor: '#f0f0f0' },
-  cancelText: { fontSize: 14, color: '#666', fontWeight: '600' },
-  saveButton: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 6, backgroundColor: '#0066cc', minWidth: 64, alignItems: 'center' },
-  saveButtonDisabled: { backgroundColor: '#99c2ff' },
-  saveText: { fontSize: 14, color: '#fff', fontWeight: '600' },
 });
 
 export default function RenameModal({
@@ -42,7 +42,7 @@ export default function RenameModal({
   initialName,
   onSave,
   onCancel,
-  testIDPrefix = 'rename',
+  testIDPrefix = 'rename', saveText = 'Save', cancelText = 'Cancel', placeholder = 'Enter a name...',
 }: RenameModalProps) {
   const [name, setName] = useState(initialName);
   const [submitting, setSubmitting] = useState(false);
@@ -76,11 +76,12 @@ export default function RenameModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+    <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={onCancel}>
       <SafeAreaView style={styles.backdrop}>
+        <KeyboardInsetView style={{ flex: 1, justifyContent: 'center' }}>
         <View style={styles.card}>
           <Text style={styles.title}>{title}</Text>
-          <TextInput
+          <NameInput
             style={styles.input}
             value={name}
             onChangeText={(text) => {
@@ -89,7 +90,7 @@ export default function RenameModal({
             }}
             editable={!submitting}
             autoFocus
-            placeholder="Enter a name..."
+            placeholder={placeholder}
             testID={`${testIDPrefix}-input`}
           />
           {error && (
@@ -97,25 +98,17 @@ export default function RenameModal({
               {error}
             </Text>
           )}
-          <View style={styles.actions}>
-            <TouchableOpacity
-              style={styles.cancelButton}
-              onPress={onCancel}
-              disabled={submitting}
-              testID={`${testIDPrefix}-cancel-button`}
-            >
-              <Text style={styles.cancelText}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.saveButton, (submitting || !trimmed) && styles.saveButtonDisabled]}
-              onPress={handleSave}
-              disabled={submitting || !trimmed}
-              testID={`${testIDPrefix}-save-button`}
-            >
-              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveText}>Save</Text>}
-            </TouchableOpacity>
-          </View>
+          <ModalActions
+            cancelText={cancelText}
+            saveText={saveText}
+            onCancel={onCancel}
+            onSave={handleSave}
+            submitting={submitting}
+            saveDisabled={submitting || !trimmed}
+            testIDPrefix={testIDPrefix}
+          />
         </View>
+        </KeyboardInsetView>
       </SafeAreaView>
     </Modal>
   );

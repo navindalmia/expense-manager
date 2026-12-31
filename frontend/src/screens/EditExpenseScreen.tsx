@@ -6,8 +6,7 @@
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet,
-  KeyboardAvoidingView, Platform, Alert, Modal, ActivityIndicator,
+  View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Alert, Modal, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { EditExpenseScreenProps } from '../types/navigation';
@@ -15,7 +14,8 @@ import { logger } from '../utils/logger';
 import { getErrorMessage } from '../utils/errorHandler';
 import { useAuth } from '../context/AuthContext';
 import { updateExpense, createExpense, deleteExpense, suggestExpenses, type SuggestedExpenseMatch } from '../services/expenseService';
-import { createCategory } from '../services/categoryService';
+import { useCategoryPicker } from './EditExpenseScreen/hooks/useCategoryPicker';
+import { CategoryLoadError } from './EditExpenseScreen/components/CategoryLoadError';
 import { createLabel } from '../services/labelService';
 import { createTheme } from '../services/themeService';
 import { useExpenseData, useExpenseForm, useSplitCalculator, DatePickerModal, SplitMembersInput } from './EditExpenseScreen/index';
@@ -24,6 +24,7 @@ import { confirmThenProceed } from '../utils/crossPlatformAlert';
 import TypeAheadDropdown, { TypeAheadItem } from '../components/TypeAheadDropdown';
 import FieldHelp from '../components/FieldHelp';
 import { useTitleCaretAndFocusGuard } from '../hooks/useTitleCaretAndFocusGuard';
+import KeyboardAwareScroll from '../components/KeyboardAwareScroll';
 
 import { withNoneOption, pickedIdOrNull, optionalIdPayload } from '../utils/optionalPickerField';
 
@@ -76,12 +77,11 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
   const isCreateMode = !expenseId;
   const screenTitle = isCreateMode ? 'Create Expense' : 'Edit Expense';
 
-  const { expense, categories: fetchedCategories, labels: fetchedLabels, themes: fetchedThemes, groupMembers, loading: dataLoading, error: dataError } = useExpenseData(expenseId, groupId);
+  const { expense, categories, knownCategories, refreshCategories, labels: fetchedLabels, themes: fetchedThemes, groupMembers, loading: dataLoading, error: dataError, categoriesError, retryCategories } = useExpenseData(expenseId, groupId);
   const { formState, updateField, setError, clearErrors, prefillFromExpense } = useExpenseForm(expense);
   const { splitState, addMember, removeMember, updateAmount, updatePercentage, setSplitType, getValidationError, getSplitPayload } = useSplitCalculator(formState.amount, formState.paidById, groupMembers, expense);
 
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [showCategoryPicker, setShowCategoryPicker] = useState(false);
   const [showLabelPicker, setShowLabelPicker] = useState(false);
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [showPayerModal, setShowPayerModal] = useState(false);
@@ -89,13 +89,11 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  // Newly created categories/labels (via TypeAheadDropdown's "Add new") so
+  // Newly created labels/themes (via TypeAheadDropdown's "Add new") so
   // the freshly created item's name is available for display immediately,
   // without needing to refetch the full list.
-  const [extraCategories, setExtraCategories] = useState<typeof fetchedCategories>([]);
   const [extraLabels, setExtraLabels] = useState<typeof fetchedLabels>([]);
   const [extraThemes, setExtraThemes] = useState<typeof fetchedThemes>([]);
-  const categories = [...fetchedCategories, ...extraCategories];
   const labels = [...fetchedLabels, ...extraLabels];
   const themes = [...fetchedThemes, ...extraThemes];
 
@@ -125,6 +123,24 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
   }, []);
 
   useEffect(() => cancelPendingSuggestion, [cancelPendingSuggestion]);
+
+  const lockCategory = useCallback(() => {
+    cancelPendingSuggestion();
+    categoryTouchedRef.current = true;
+  }, [cancelPendingSuggestion]);
+  const changeCategory = useCallback((categoryId: number) => updateField('category', categoryId), [updateField]);
+  const categoryPicker = useCategoryPicker({
+    groupId,
+    isCreateMode,
+    categories,
+    knownCategories,
+    refreshCategories,
+    selectedId: formState.category,
+    current: expense?.category,
+    onChange: changeCategory,
+    onUserPick: lockCategory,
+  });
+  const { retain: retainCategory } = categoryPicker;
 
   const handleTitleChange = useCallback((val: string) => {
     updateField('title', val);
@@ -157,6 +173,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
           }
           setSuggestedMatches(result.matches);
           if (result.categorySuggestion && !categoryTouchedRef.current) {
+            retainCategory(result.categorySuggestion.category);
             updateField('category', result.categorySuggestion.categoryId);
             setSuggestedCategoryId(result.categorySuggestion.categoryId);
           } else {
@@ -169,7 +186,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
           logger.error('Failed to fetch expense suggestions', error);
         });
     }, 300);
-  }, [isCreateMode, updateField]);
+  }, [isCreateMode, updateField, retainCategory]);
 
   // Dismiss the dropdown once the title field loses focus. Taps on a suggestion
   // row still register because the form ScrollView and the dropdown use
@@ -182,7 +199,6 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
 
   const selectSuggestedMatch = useCallback((match: SuggestedExpenseMatch) => {
     cancelPendingSuggestion();
-    categoryTouchedRef.current = true;
     // Picking a suggestion is an explicit choice: it replaces the partially
     // typed title with the full past title and fills every field the past
     // expense carried. Label/theme are only applied when the past expense had
@@ -196,7 +212,14 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
       updateField('themeId', match.themeId);
     }
     updateField('amount', match.amount.toString());
-    updateField('category', match.categoryId);
+    // Without a category (disabled since), the current one is not the user's
+    // pick: it stays, and can still be replaced by a later suggestion.
+    if (match.categoryId !== undefined) {
+      categoryTouchedRef.current = true;
+      retainCategory(match.category);
+      updateField('category', match.categoryId);
+      setSuggestedCategoryId(null);
+    }
     // Belt-and-suspenders per AE2: always default to today client-side even
     // though the backend already omits expenseDate from the payload.
     const today = new Date();
@@ -212,8 +235,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
     const groupMemberIds = new Set(groupMembers.map((member) => member.id));
     match.splitWithIds.filter((memberId) => groupMemberIds.has(memberId)).forEach((memberId) => addMember(memberId));
     setSuggestedMatches([]);
-    setSuggestedCategoryId(null);
-  }, [updateField, addMember, groupMembers, labels, themes, cancelPendingSuggestion, pinCaretAtEnd]);
+  }, [updateField, addMember, groupMembers, labels, themes, cancelPendingSuggestion, pinCaretAtEnd, retainCategory]);
 
   // Set header with group name on the right and title
   useEffect(() => {
@@ -262,17 +284,6 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
     }
   }, [expense]);
 
-  // In CREATE mode, default category to "Other" once categories load so the
-  // field is never blank/blocking; users can still change it via the picker.
-  useEffect(() => {
-    if (isCreateMode && !formState.category && categories.length > 0) {
-      const otherCategory = categories.find(c => c.code === 'OTHER');
-      if (otherCategory) {
-        updateField('category', otherCategory.id);
-      }
-    }
-  }, [isCreateMode, categories, formState.category, updateField]);
-
   // In CREATE mode, default "Paid By" to the logged-in user, since they're
   // usually the one paying when they're the one adding the expense. Users
   // can still change it via the payer picker.
@@ -302,13 +313,6 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
     // Validate form FIRST, show errors if any
     if (!validateForm()) {
       logger.warn('Form validation failed', { errors: formState.errors });
-      console.log('❌ VALIDATION FAILED - Form errors:', formState);
-      console.log('   Title:', formState.title);
-      console.log('   Amount:', formState.amount);
-      console.log('   Category:', formState.category);
-      console.log('   Payer:', formState.paidById);
-      console.log('   Date:', formState.date);
-      console.log('   Split IDs:', splitState.splitWithIds);
       
       // Check which field failed
       const firstError = Object.values(formState.errors).find(e => e);
@@ -321,7 +325,6 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
     // For EDIT mode, expense must be loaded
     if (!isCreateMode && !expense) {
       logger.warn('Expense not loaded yet');
-      console.log('❌ EDIT MODE: Expense not loaded');
       return;
     }
 
@@ -329,17 +332,6 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
     try {
       const splitPayload = getSplitPayload();
       
-      console.log('📤 SUBMITTING EXPENSE');
-      console.log('   Mode:', isCreateMode ? 'CREATE' : 'EDIT');
-      console.log('   Title:', formState.title);
-      console.log('   Amount:', formState.amount);
-      console.log('   Category ID:', formState.category);
-      console.log('   Paid By ID:', formState.paidById);
-      console.log('   Date:', formState.date);
-      console.log('   Currency:', currency);
-      console.log('   Split Type:', splitState.splitType);
-      console.log('   Split Members:', splitState.splitWithIds);
-      console.log('   Split Payload:', splitPayload);
       
       const payload: any = {
         title: formState.title.trim(),
@@ -355,32 +347,25 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
         ...splitPayload
       };
       
-      console.log('📦 FULL PAYLOAD:', JSON.stringify(payload, null, 2));
       
       if (isCreateMode) {
         // CREATE mode
         logger.info('Creating expense', { groupId, paidById: formState.paidById, splitType: splitState.splitType });
         payload.groupId = groupId;
-        console.log('🆕 CREATE MODE - Calling createExpense with:', payload);
         await createExpense(payload);
         logger.info('Expense created successfully', { groupId, title: formState.title });
-        console.log('✅ Expense created successfully!');
         Alert.alert('Success', 'Expense created');
       } else {
         // EDIT mode
         logger.info('Attempting update', { expenseId, paidById: formState.paidById, splitType: splitState.splitType });
-        console.log('✏️ EDIT MODE - Calling updateExpense with:', payload);
         await updateExpense(expenseId, payload);
         logger.info('Expense updated successfully', { expenseId, title: formState.title });
-        console.log('✅ Expense updated successfully!');
         Alert.alert('Success', 'Expense updated');
       }
       
       navigation.goBack();
     } catch (err: any) {
       const msg = getErrorMessage(err);
-      console.log('❌ API ERROR:', msg);
-      console.log('   Full error:', err);
       logger.error(isCreateMode ? 'Create failed' : 'Update failed', err, { 
         [isCreateMode ? 'groupId' : 'expenseId']: isCreateMode ? groupId : expenseId, 
         errorMsg: msg 
@@ -421,8 +406,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
 
   return (
     <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScroll contentContainerStyle={styles.scrollContent}>
         <Modal visible={showPayerModal} transparent animationType="slide" onRequestClose={() => setShowPayerModal(false)}><SafeAreaView style={styles.pickerModal}><View style={styles.pickerContent}><View style={styles.pickerHeader}><Text style={styles.pickerTitle}>Who Paid?</Text><TouchableOpacity onPress={() => setShowPayerModal(false)} testID="edit-expense-paid-by-modal-close-button"><Text style={{ fontSize: 14, color: '#0066cc', fontWeight: '600' }}>Done</Text></TouchableOpacity></View><ScrollView>{groupMembers.map(member => (<TouchableOpacity key={member.id} style={[styles.pickerItem, formState.paidById === member.id && { backgroundColor: '#e6f0ff' }]} onPress={() => { updateField('paidById', member.id); setShowPayerModal(false); }} testID={`edit-expense-paid-by-option-${member.id}`}><Text style={[styles.pickerItemText, formState.paidById === member.id && { color: '#0066cc', fontWeight: '600' }]}>{member.name}</Text></TouchableOpacity>))}</ScrollView></View></SafeAreaView></Modal>
         <View style={styles.formSection}><Text style={styles.label}>Paid By <Text style={styles.required}>*</Text></Text><TouchableOpacity style={[styles.input, { justifyContent: 'center' }]} onPress={() => setShowPayerModal(true)} testID="edit-expense-paid-by-picker-button"><Text style={{ color: formState.paidById ? '#333' : '#999' }}>{groupMembers.find(m => m.id === formState.paidById)?.name || 'Select payer...'}</Text></TouchableOpacity>{formState.errors.paidById && <Text style={styles.errorText}>{formState.errors.paidById}</Text>}</View>
         <View style={[styles.formSection, styles.formSectionRaised]}>
@@ -460,9 +444,10 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
               <Text style={styles.label}>Category <Text style={styles.required}>*</Text></Text>
               <FieldHelp topic="Category" testIDPrefix="edit-expense-category" />
             </View>
-            <TouchableOpacity style={[styles.interactiveInput, { justifyContent: 'center', paddingVertical: 12 }]} onPress={() => setShowCategoryPicker(true)} disabled={submitting} testID="edit-expense-category-picker-button">
-              <Text style={{ color: formState.category ? '#333' : '#666', fontSize: 14, fontWeight: '500' }}>{categories.find(c => c.id === formState.category)?.label || 'Select category...'}</Text>
+            <TouchableOpacity style={[styles.interactiveInput, { justifyContent: 'center', paddingVertical: 12 }]} onPress={categoryPicker.open} disabled={submitting} testID="edit-expense-category-picker-button">
+              <Text style={{ color: formState.category ? '#333' : '#666', fontSize: 14, fontWeight: '500' }}>{categoryPicker.selectedLabel || 'Select category...'}</Text>
             </TouchableOpacity>
+            {categoriesError && <CategoryLoadError onRetry={retryCategories} disabled={submitting} />}
             {formState.errors.category && <Text style={styles.errorText}>{formState.errors.category}</Text>}
           </View>
           <View style={styles.flex1}>
@@ -510,25 +495,10 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
         />
 
         <TypeAheadDropdown
-          visible={showCategoryPicker}
+          {...categoryPicker.dropdownProps}
           title="Select Category"
-          items={categories.map((cat): TypeAheadItem => ({ id: cat.id, name: cat.label }))}
-          onSelect={(item) => {
-            cancelPendingSuggestion();
-            categoryTouchedRef.current = true;
-            updateField('category', item.id);
-          }}
-          onCreateNew={async (name) => {
-            cancelPendingSuggestion();
-            categoryTouchedRef.current = true;
-            const created = await createCategory(name);
-            setExtraCategories(prev => [...prev, created]);
-            return { id: created.id, name: created.label };
-          }}
-          onClose={() => setShowCategoryPicker(false)}
           placeholder="Search categories..."
           testIDPrefix="edit-expense-category"
-          selectedId={formState.category}
         />
 
         <TypeAheadDropdown
@@ -586,7 +556,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
 
         <View style={styles.formSection}><Text style={styles.label}>Split (Optional)</Text><SplitMembersInput members={groupMembers} paidById={formState.paidById} splitWithIds={splitState.splitWithIds} splitAmount={splitState.splitAmount} splitPercentage={splitState.splitPercentage} splitType={splitState.splitType} totalAmount={formState.amount} currency={currency} onAddMember={addMember} onRemoveMember={removeMember} onUpdateAmount={updateAmount} onUpdatePercentage={updatePercentage} errors={formState.errors} /></View>
 
-        <AccordionSection title="Additional Notes" isOptional={true} defaultExpanded={formState.notes.length > 0}><TextInput style={[styles.input, styles.notesInput]} placeholder="Add details..." value={formState.notes} onChangeText={val => updateField('notes', val)} multiline editable={!submitting} /></AccordionSection>
+        <AccordionSection title="Additional Notes" isOptional={true} defaultExpanded={formState.notes.length > 0}><TextInput style={[styles.input, styles.notesInput]} testID="edit-expense-notes-input" placeholder="Add details..." value={formState.notes} onChangeText={val => updateField('notes', val)} multiline editable={!submitting} /></AccordionSection>
 
         <View style={styles.stickyFooter}>
           {!isCreateMode && (
@@ -609,8 +579,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
             <Text style={styles.cancelButtonText}>Cancel</Text>
           </TouchableOpacity>
         </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </KeyboardAwareScroll>
     </SafeAreaView>
   );
 }

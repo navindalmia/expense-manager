@@ -10,7 +10,7 @@ A multilingual, mobile-first expense splitting and settlement app. Built for gro
 
 ## Current State: v0.4.0-beta
 
-Core expense/group flows are complete and functional end-to-end on mobile (Expo Go). Email verification is implemented but the web verify link is broken (see Phase 4). Not yet production-deployed.
+Core expense/group flows are complete and functional end-to-end on mobile (Expo Go). Email verification is implemented but the web verify link is broken (see Phase 4). Deployed (Render + Neon + EAS, live since 2026-08-01).
 
 ---
 
@@ -93,8 +93,19 @@ The app works but has known gaps that must close before production.
 - [ ] Auto-focus amount field after category/date selection
 - [ ] Group detail view doesn't show the current user's total personal split/debt for that group
 - [ ] **Logged 2026-08-16 (mobile screenshot review):** expense cards on the Group Expenses screen don't show who paid — with several members, it's not clear at a glance whose expense is whose. Add a "paid by <name>" label to each card.
+- [ ] **PRIORITY (logged 2026-10-18): expense search.** A search box at the top, both inside a group (searches that group's expenses) and outside it on Home (searches across all of the user's groups). Searchable by amount, expense title/description, category, label and theme. Results should say which group each expense belongs to.
+  - **Open design questions (decide before building; not yet decided):** (1) search on the backend (one endpoint, authorized to the groups the user belongs to, pagination) versus filtering what is already loaded on the client; (2) matching rules: amount as exact value or range, text as partial or fuzzy (`backend/src/lib/fuzzyMatch.ts` already uses fuse.js for title autocomplete); (3) one box for everything versus field filters/chips; (4) where the box sits now that the Home header holds the overflow menu (see #114); (5) how results open (jump to the expense or its group) and how they are ordered; (6) whether archived or disabled themes/labels are searchable.
+  - **Needs when built:** backend tests incl. cross-group authorization (a user must never see another group's expenses), frontend tests, a Maestro flow plus visual baseline for the search UI, and `/ce-plan` first (real scope and architectural weight).
+- [ ] **Frontend i18n (logged 2026-10-22).** Only backend error messages are translated today; every frontend screen string is an English literal (e.g. the Delete Group button, Danger Zone and confirm dialog in `EditGroupModal`). Decide on a translation setup for the app (the CLAUDE.md "never hardcode user-facing strings" rule is not yet true on the frontend), then translate screen by screen, starting with `EditGroupModal`.
+- [ ] **Admin restore of a soft-deleted group (logged 2026-10-22).** Deleting a group only sets `isActive = false` and keeps all data so support can recover an accidental delete. There is no restore tool: today it is a manual DB update (`isActive = true`). Users cannot restore groups themselves by design. Build a small support/admin path only if this becomes frequent.
+- [ ] **Manage Categories screen (logged 2026-10-18).** Themes and Labels each have a Manage screen and a menu entry; Categories do not. Backend today only has list, create and disable (`categoryRoutes.ts`), so there is no rename, no re-enable and no usage view.
+  - **Status:** built on branch `feat/manage-categories-screen`; not yet merged; phone-tested (add, rename, disable, enable) on 2026-12-29.
+  - **Scope decided:** only the user's own categories are manageable (`Category.userId` equal to the current user; `null` = seeded built-in, never editable). Ownership is enforced on the backend, not only by hiding buttons.
+  - **Needs:** `PATCH /categories/:id` (rename changes the display `label` only, never the unique `code`), `PATCH /categories/:id/enable`, optionally a usage endpoint; a `ManageCategoriesScreen`, a route and a fifth item in the Home overflow menu; backend tests (ownership, built-ins untouchable), frontend tests, a Maestro flow plus visual baseline.
+  - **Open design questions:** (1) `themeService` and `labelService` (and `ManageThemesScreen` / `ManageLabelsScreen`) are near-duplicate copies; a third copy breaks DRY, so decide between one generic manage screen plus shared service helpers (touches working screens, relies on their existing tests) and copying the pattern now and refactoring later; (2) how a user-created category's `code` is generated and kept unique; (3) what happens to existing expenses tagged with a category that gets disabled.
 
 ### 5d. Known Bugs
+- [ ] **#1 CRITICAL SECURITY (found in PR #63 review, 2026-10-23):** `GET /api/expenses` (`getAllExpenses`, `backend/src/services/expenseService.ts`, routed with only `authMiddleware`) returns EVERY user's expenses to any logged-in user, including expenses of soft-deleted groups. It also does `include: { paidBy: true }`, which returns the full `User` row for each payer, including the bcrypt `password` hash, email and lockout fields. Fix on its own branch into staging: remove the route (the app uses `GET /api/expenses/group/:groupId`; the frontend `getExpenses()` helper looks unused) or scope it to the caller's active groups, and select only safe user fields (`id`, `name`) in every expense `include`. Verify first, add a red-before-green regression test, and audit other `include: { <user relation>: true }` call sites.
 - [ ] Fix web `/verify-email` route (see Phase 4)
 - [ ] Settlement screen: rent expense missing from calculation (data flow bug) — **investigated 2026-07-24**: not reproducible in `SettlementScreen.tsx`'s calculation logic itself (see `src/screens/__tests__/SettlementScreen.test.tsx`); a rent-category expense present in `route.params.expenses` is included correctly. If still real, the bug is upstream — in whatever populates `expenses` before navigating to this screen — not yet traced.
 - [ ] Cannot modify/remove members after adding them to split
@@ -159,8 +170,8 @@ The app works but has known gaps that must close before production.
 - [x] On PR: TypeScript check + full test suite (`backend-test`/`frontend-test`, required checks since 2026-08-22)
 - [x] On merge to `master`: deploy backend (`deploy-backend` job → Render, gated on tests passing, since 2026-08-22)
 - [ ] On merge to `master`: build + deploy Expo web frontend (not done — no web deployment target exists yet)
-- [ ] Separate staging and production environments
-- [ ] Database migration step in deploy pipeline (currently manual against Neon)
+- [ ] Separate staging and production environments (code/config prepared, inert until owner setup: see `docs/staging-environment.md`)
+- [x] Database migration step in deploy pipeline (Render start command runs `npm run migrate:deploy` before seed and start)
 
 ### Mobile App Distribution
 - [ ] Expo EAS Build for iOS and Android

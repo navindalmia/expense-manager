@@ -8,15 +8,16 @@
 
 import { Router } from 'express';
 import * as themeController from '../controllers/themeController';
-import { authMiddleware } from '../middlewares/authMiddleware';
+import { authenticate } from '../middlewares/activeAccountMiddleware';
 
 const router = Router();
 
-router.get('/', authMiddleware, themeController.getThemes);
-router.get('/usage', authMiddleware, themeController.getThemeUsage);
-router.post('/', authMiddleware, themeController.createTheme);
-router.patch('/:id', authMiddleware, themeController.renameTheme);
-router.patch('/:id/disable', authMiddleware, themeController.disableTheme);
-router.patch('/:id/enable', authMiddleware, themeController.enableTheme);
+router.get('/', authenticate, themeController.getThemes);
+router.get('/usage', authenticate, themeController.getThemeUsage);
+router.post('/', authenticate, themeController.createTheme);
+router.patch('/:id', authenticate, themeController.renameTheme);
+// principles-exempt: P5-route-validation no request body
+router.patch('/:id/disable', authenticate, themeController.disableTheme);
+router.patch('/:id/enable', authenticate, themeController.enableTheme);
 
 export default router;

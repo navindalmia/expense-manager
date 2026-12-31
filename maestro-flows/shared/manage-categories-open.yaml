@@ -1,0 +1,37 @@
+appId: com.navindalmia.expensemanager
+---
+# Log in as the throwaway user from shared/manage-categories-setup.js and open Manage Categories.
+- runScript: manage-categories-setup.js
+- launchApp:
+    clearState: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "email-input"
+    timeout: 30000
+- tapOn:
+    id: "email-input"
+- inputText: ${output.email}
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    id: "password-input"
+- inputText: "Test1234!"
+- hideKeyboard
+- tapOn:
+    id: "submit-button"
+- assertVisible:
+    id: "home-screen"
+- tapOn:
+    id: "home-menu-button"
+- tapOn:
+    id: "home-menu-categories"
+- assertVisible:
+    id: "manage-categories-list"
+# The user's own category may be below the built-ins.
+- scrollUntilVisible:
+    element:
+      id: "manage-categories-edit-.*"

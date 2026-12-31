@@ -7,7 +7,7 @@
  */
 
 import { Request, Response, NextFunction } from 'express';
-import { getCategories, createCategory, disableCategory } from '../categoryController';
+import { getCategories, createCategory, disableCategory, getCategoryUsage } from '../categoryController';
 import * as categoryService from '../../services/categoryService';
 import { AppError } from '../../errors/AppError';
 
@@ -27,7 +27,7 @@ describe('Category Controller', () => {
     statusCode = 200;
     jsonData = null;
 
-    req = { body: {}, params: {}, user: { id: USER_ID } as any };
+    req = { body: {}, params: {}, query: {}, user: { id: USER_ID } as any };
     res = {
       status: jest.fn().mockImplementation((code: number) => {
         statusCode = code;
@@ -51,9 +51,27 @@ describe('Category Controller', () => {
 
       await getCategories(req as Request, res as Response, next);
 
-      expect(categoryService.listCategories).toHaveBeenCalledWith(USER_ID);
+      expect(categoryService.listCategories).toHaveBeenCalledWith(USER_ID, undefined);
       expect(statusCode).toBe(200);
       expect(jsonData.data).toEqual(mockCategories);
+    });
+
+    it('passes a numeric groupId query through to the service', async () => {
+      req.query = { groupId: '7' };
+      (categoryService.listCategories as jest.Mock).mockResolvedValue([]);
+
+      await getCategories(req as Request, res as Response, next);
+
+      expect(categoryService.listCategories).toHaveBeenCalledWith(USER_ID, 7);
+    });
+
+    it('forwards a ZodError to next() for a non-numeric groupId without calling the service', async () => {
+      req.query = { groupId: 'abc' };
+
+      await getCategories(req as Request, res as Response, next);
+
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ name: 'ZodError' }));
+      expect(categoryService.listCategories).not.toHaveBeenCalled();
     });
 
     it('forwards a service error to next() instead of responding directly', async () => {
@@ -70,17 +88,24 @@ describe('Category Controller', () => {
     it('creates a category for the authenticated user and returns 201', async () => {
       req.body = { label: 'Book Club' };
       (categoryService.createCategory as jest.Mock).mockResolvedValue({
-        id: 9,
-        code: 'CUSTOM_BOOK_CLUB',
-        label: 'Book Club',
-        userId: USER_ID,
+        category: { id: 9, code: 'CUSTOM_BOOK_CLUB', label: 'Book Club', userId: USER_ID },
+        created: true,
       });
 
       await createCategory(req as Request, res as Response, next);
 
-      expect(categoryService.createCategory).toHaveBeenCalledWith(USER_ID, 'Book Club');
+      expect(categoryService.createCategory).toHaveBeenCalledWith(USER_ID, 'Book Club', undefined);
       expect(statusCode).toBe(201);
       expect(jsonData.data.userId).toBe(USER_ID);
+    });
+
+    it('passes the optional groupId from the body to the service', async () => {
+      req.body = { label: 'Padel', groupId: 7 };
+      (categoryService.createCategory as jest.Mock).mockResolvedValue({ category: { id: 20, label: 'Padel' }, created: false });
+
+      await createCategory(req as Request, res as Response, next);
+
+      expect(categoryService.createCategory).toHaveBeenCalledWith(USER_ID, 'Padel', 7);
     });
 
     it('forwards a Zod validation error to next() when label is missing', async () => {
@@ -116,6 +141,27 @@ describe('Category Controller', () => {
       await disableCategory(req as Request, res as Response, next);
 
       expect(next).toHaveBeenCalledWith(error);
+    });
+  });
+
+  describe('getCategoryUsage', () => {
+    it('passes includeDisabled through and returns the rows', async () => {
+      req.query = { includeDisabled: 'true' };
+      (categoryService.getCategoryUsage as jest.Mock).mockResolvedValue([{ id: 1 }]);
+
+      await getCategoryUsage(req as Request, res as Response, next);
+
+      expect(categoryService.getCategoryUsage).toHaveBeenCalledWith(USER_ID, true);
+      expect(jsonData).toEqual({ statusCode: 200, data: [{ id: 1 }] });
+    });
+
+    it('rejects an invalid includeDisabled without calling the service', async () => {
+      req.query = { includeDisabled: 'yes' };
+
+      await getCategoryUsage(req as Request, res as Response, next);
+
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ name: 'ZodError' }));
+      expect(categoryService.getCategoryUsage).not.toHaveBeenCalled();
     });
   });
 });

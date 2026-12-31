@@ -4,16 +4,27 @@
     "UNKNOWN_ERROR": "Une erreur inconnue s'est produite."
   },
     "RATE_LIMIT": {
-    "EXCEEDED": "Trop de requêtes. Veuillez réessayer plus tard."
+    "EXCEEDED": "Trop de requêtes. Veuillez réessayer plus tard.",
+    "EXCEEDED_one": "Trop de tentatives depuis votre réseau. Veuillez réessayer dans {{count}} minute.",
+    "EXCEEDED_other": "Trop de tentatives depuis votre réseau. Veuillez réessayer dans {{count}} minutes.",
+    "API_EXCEEDED_one": "Trop de requêtes. Veuillez réessayer dans {{count}} minute.",
+    "API_EXCEEDED_other": "Trop de requêtes. Veuillez réessayer dans {{count}} minutes."
+  },
+  "AUTH": {
+    "ACCOUNT_LOCKED_one": "Trop de tentatives de connexion échouées. Votre compte est verrouillé. Veuillez réessayer dans {{count}} minute.",
+    "ACCOUNT_LOCKED_other": "Trop de tentatives de connexion échouées. Votre compte est verrouillé. Veuillez réessayer dans {{count}} minutes.",
+    "ACCOUNT_INACTIVE": "Ce compte a été désactivé."
   },
   "VALIDATION": {
-    "ERROR": "La validation a échoué. Veuillez vérifier vos données."
+    "ERROR": "La validation a échoué. Veuillez vérifier vos données.",
+    "NO_EMOJI": "Les emojis ne sont pas autorisés dans les noms."
   },
   "EXPENSE": {
     "SPLIT_SUM_MISMATCH": "La somme des montants ne correspond pas au total.",
     "SPLIT_AMOUNT_INVALID": "Chaque montant de répartition doit être supérieur à 0.",
     "SPLIT_PERCENTAGE_INVALID": "Les pourcentages doivent totaliser 100 %, et chaque pourcentage doit être supérieur à 0.",
     "NOT_FOUND": "Dépense non trouvée.",
+    "SPLIT_MEMBER_NOT_IN_GROUP": "Un membre de la répartition n'appartient pas à ce groupe.",
     "CREATION_FAILED": "Échec de la création de la dépense.",
     "FETCH_FAILED": "Échec du chargement des dépenses.",
     "DELETE_FAILED": "Échec de la suppression de la dépense.",
@@ -27,7 +38,9 @@
     "NOT_FOUND": "Catégorie non trouvée.",
     "LABEL_REQUIRED": "Le libellé de la catégorie est requis.",
     "ALREADY_DISABLED": "La catégorie est déjà désactivée.",
-    "NOT_OWNER": "Vous ne pouvez désactiver qu'une catégorie que vous avez créée."
+    "NOT_OWNER": "Vous ne pouvez renommer, désactiver ou réactiver qu'une catégorie que vous avez créée.",
+    "NAME_EXISTS": "Une catégorie portant ce nom existe déjà.",
+    "CREATE_CONFLICT": "Impossible de créer la catégorie à cause d'une requête concurrente. Veuillez réessayer."
   },
   "THEME": {
     "NOT_FOUND": "Thème non trouvé.",
@@ -45,6 +58,11 @@
     "NAME_REQUIRED": "Le nom du groupe est requis.",
     "NAME_TOO_LONG": "Le nom du groupe doit contenir moins de 100 caractères.",
     "CURRENCY_NOT_FOUND": "La devise sélectionnée n'est pas disponible.",
-    "CREATION_FAILED": "Échec de la création du groupe."
+    "CREATION_FAILED": "Échec de la création du groupe.",
+    "NOT_FOUND": "Groupe non trouvé.",
+    "DELETE_UNAUTHORIZED": "Seul le créateur du groupe peut le supprimer.",
+    "ADD_MEMBER_UNAUTHORIZED": "Seul le créateur du groupe peut ajouter des membres.",
+    "NOT_MEMBER": "Vous n'êtes pas membre de ce groupe.",
+    "DELETE_FAILED": "Échec de la suppression du groupe."
   }
 }

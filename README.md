@@ -2,7 +2,7 @@
 
 A multilingual, mobile-first expense splitting app for groups. Track shared costs across trips, households, or any group — with flexible split options and automatic settlement calculations.
 
-**Status:** v0.4.0-beta · Active development · Not yet production-deployed
+**Status:** v0.4.0-beta · Active development · Live on Render + Neon (see Deployment)
 
 ---
 
@@ -17,6 +17,12 @@ A multilingual, mobile-first expense splitting app for groups. Track shared cost
 
 ---
 
+## Testing a build (testers start here)
+
+New builds go to a **staging** app and server first. Read the **[tester guide](docs/testing/tester-guide.md)**, then pick the newest **Pre-release** on the **[Releases page](https://github.com/navindalmia/expense-manager/releases)** for the install link and what to test. Known problems are tracked under the [`known-issue` label](https://github.com/navindalmia/expense-manager/issues?q=is%3Aissue+label%3Aknown-issue).
+
+---
+
 ## Tech Stack
 
 | Layer | Technology |
@@ -25,7 +31,7 @@ A multilingual, mobile-first expense splitting app for groups. Track shared cost
 | Backend API | Express 5 · TypeScript · Node.js |
 | Database | PostgreSQL 17 · Prisma ORM |
 | Auth | JWT · bcrypt · email verification |
-| Email | SendGrid (prod) · Nodemailer/Ethereal (dev) |
+| Email | SendGrid |
 | i18n | i18next (EN/FR) |
 | Testing | Jest (backend) · Vitest (frontend) · Playwright (E2E) |
 | Infrastructure | Docker (local DB) · Azure (planned deployment) |
@@ -54,7 +60,7 @@ expense-manager/
 - Node.js 18+
 - Docker (for local PostgreSQL)
 - Expo Go app on your phone (for mobile testing)
-- SendGrid account (or use Ethereal for dev email)
+- SendGrid account (needed to send email)
 
 ---
 
@@ -92,7 +98,7 @@ Key variables to set in `.env.local`:
 ```env
 DATABASE_URL=postgresql://admin:admin123@localhost:5432/expense_db?schema=public
 JWT_SECRET=<min 32 chars, random>
-SENDGRID_API_KEY=<your key>        # or omit to use Ethereal in dev
+SENDGRID_API_KEY=<your key>        # without it, email sending fails
 APP_FRONTEND_URL=http://<your-machine-ip>:8081   # for mobile testing on same WiFi
 ```
 
@@ -132,12 +138,17 @@ cd backend && npm test
 # Frontend (Vitest)
 cd frontend && npm test -- --run
 
+# Frontend coverage table (@vitest/coverage-v8 must stay on the same version as vitest)
+cd frontend && npm run test:coverage -- --run
+
 # TypeScript check
 cd backend && npx tsc --noEmit
 
 # E2E (Playwright)
 npm run test:e2e
 ```
+
+Frontend logging: use `utils/logger` (`logger.error/warn/info`), never `console.*` in app source. A static test (`noConsoleInSource`) fails the suite if the console is used outside `logger.ts`. Never log tokens, credentials or full auth error payloads.
 
 ---
 
@@ -156,7 +167,7 @@ Never commit without:
 
 See [`backend/.env.example`](backend/.env.example) / [`backend/ENVIRONMENT_SETUP.md`](backend/ENVIRONMENT_SETUP.md) for backend setup including production/Azure deployment, and [`frontend/.env.example`](frontend/.env.example) / [`frontend/ENVIRONMENT_SETUP.md`](frontend/ENVIRONMENT_SETUP.md) for frontend setup (emulator/CI default vs. physical-device override).
 
-Backend hardening variables (details in `backend/.env.example`): `JWT_SECRET` (required, >= 32 chars; the server refuses to start otherwise), `CORS_ORIGINS` (comma-separated allowlist), `TRUST_PROXY`, `ENABLE_INTERNAL_ROUTES` (opt-in, never in production), `RATE_LIMIT_DISABLED` and `RATE_LIMIT_<LOGIN|SIGNUP|VERIFY_EMAIL|RESEND_VERIFICATION>_{MAX,WINDOW_MS}`. CI/e2e jobs that start the backend set `RATE_LIMIT_DISABLED=true`.
+Backend hardening variables (details in `backend/.env.example`): `JWT_SECRET` (required, >= 32 chars; the server refuses to start otherwise), `CORS_ORIGINS` (comma-separated allowlist), `TRUST_PROXY`, `ENABLE_INTERNAL_ROUTES` (opt-in, never in production), `RATE_LIMIT_DISABLED` and `RATE_LIMIT_<LOGIN|SIGNUP|VERIFY_EMAIL|RESEND_VERIFICATION|API>_{MAX,WINDOW_MS}`. CI/e2e jobs that start the backend set `RATE_LIMIT_DISABLED=true`.
 
 ---
 
@@ -168,8 +179,8 @@ See [ROADMAP.md](ROADMAP.md) for the full feature roadmap including current stab
 
 ## Deployment (current: free-tier cloud stack)
 
-- **Backend:** [Render](https://render.com) free tier, service `expense-manager`, config in [`render.yaml`](render.yaml). Live at `https://expense-manager-udoo.onrender.com`. Sleeps after ~15min idle (30-50s cold start on next request). Deploys automatically on push to `master` (Render watches the repo).
-- **Database:** [Neon](https://neon.tech) Postgres free tier, project "expense-manager", 0.5GB cap. Auto-suspends compute when idle; data persists. Run migrations against it the same way as local (`npm run migrate` in `backend/`, pointed at the Neon `DATABASE_URL`).
+- **Backend:** [Render](https://render.com) free tier, service `expense-manager`, config in [`render.yaml`](render.yaml). Live at `https://expense-manager-udoo.onrender.com`. Sleeps after ~15min idle (30-50s cold start on next request). Deployed by the `deploy-backend` CI job on push to `master` after tests pass (Render autoDeploy is off). The start command runs `prisma migrate deploy` and the seed on every start, so migrations apply automatically. A staging environment is documented in [`docs/staging-environment.md`](docs/staging-environment.md).
+- **Database:** [Neon](https://neon.tech) Postgres free tier, project "expense-manager", 0.5GB cap. Auto-suspends compute when idle; data persists. Migrations are applied automatically on each deploy (`npm run migrate:deploy` in the Render start command).
 - **Mobile builds:** [EAS Build](https://docs.expo.dev/build/introduction/) (Android internal distribution, not Play Store). Config in [`frontend/eas.json`](frontend/eas.json). To build and test:
   ```
   cd frontend

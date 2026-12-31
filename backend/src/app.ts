@@ -11,29 +11,28 @@ import themeRoutes from "./routes/themeRoutes";
 import labelRoutes from "./routes/labelRoutes";
 import internalRoutes from "./routes/internalRoutes"; // Internal/test endpoints
 import { errorHandler } from "./middlewares/errorHandler"; 
+import { rateLimitApi } from "./middlewares/rateLimitMiddleware";
 import { i18nMiddleware } from "./middlewares/i18nMiddleware";
 import { buildCorsOptions } from "./config/cors";
 import { areInternalRoutesEnabled } from "./config/env";
+import { resolveTrustProxy } from "./config/clientIp";
 import "./types/express"; // Import JWT type extensions
 
 const app = express();
 
-// Trust proxy: Render terminates TLS in front of the app (one proxy hop), so
-// req.ip must come from X-Forwarded-For for per-IP rate limiting to work.
-// Elsewhere (local dev, tests) do not trust the header, since a client could
-// spoof it. Override the hop count with TRUST_PROXY (a non-negative integer).
-const trustProxyHops = Number.parseInt(process.env.TRUST_PROXY ?? "", 10);
-if (Number.isInteger(trustProxyHops) && trustProxyHops >= 0) {
-  app.set("trust proxy", trustProxyHops);
-} else if (process.env.NODE_ENV === "production") {
-  app.set("trust proxy", 1);
-}
+// Trust proxy: the number of reverse proxies in front of the app (Render, and
+// Cloudflare if present). Validated in config/clientIp.ts; default is 1 hop in
+// production and 0 elsewhere so a client cannot spoof X-Forwarded-For.
+app.set("trust proxy", resolveTrustProxy());
 
 // Middleware
 app.use(helmet());
 app.use(cors(buildCorsOptions()));
-app.use(express.json());
 app.use(i18nMiddleware); // Language detection middleware added here
+// General rate limit: before body parsing so rejected requests cost little; the
+// health check at "/" is outside /api and is never limited.
+app.use("/api", rateLimitApi);
+app.use(express.json());
 
 // Routes
 app.use("/api/auth", authRoutes);

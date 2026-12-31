@@ -1,0 +1,22 @@
+appId: com.navindalmia.expensemanager
+---
+# Restart the app (session kept) and open Add Expense, for
+# visual/typed-names-system-category-and-emoji.yaml, so each field starts from a fresh screen.
+# This did not cure the intermittent off-screen "Add new" sheet seen locally.
+- launchApp:
+    stopApp: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "home-screen"
+    timeout: 30000
+- tapOn:
+    text: "Maestro Names Group"
+- assertVisible:
+    id: "expense-list-screen"
+- tapOn:
+    id: "add-expense-button"
+- assertVisible:
+    id: "edit-expense-category-picker-button"

@@ -16,8 +16,8 @@ describe('issue-175: suggestion payload carries label and theme', () => {
 
   it('should include labelId and themeId, but not the date, for each match', async () => {
     (prisma.expense.findMany as jest.Mock).mockResolvedValue([
-      { id: 5, title: 'Dinner at Luigi', amount: 25, categoryId: 2, labelId: 3, themeId: 4, expenseDate: new Date('2026-01-01'), splitWith: [] },
-      { id: 6, title: 'Dinner out', amount: 10, categoryId: 2, labelId: null, themeId: null, expenseDate: new Date('2026-01-02'), splitWith: [] },
+      { id: 5, title: 'Dinner at Luigi', amount: 25, categoryId: 2, category: { isActive: true }, labelId: 3, themeId: 4, expenseDate: new Date('2026-01-01'), splitWith: [] },
+      { id: 6, title: 'Dinner out', amount: 10, categoryId: 2, category: { isActive: true }, labelId: null, themeId: null, expenseDate: new Date('2026-01-02'), splitWith: [] },
     ]);
 
     const result = await expenseService.findSimilarExpenses(1, 'Dinner');

@@ -9,18 +9,20 @@ import CheckEmailScreen from './src/screens/CheckEmailScreen';
 import VerifyEmailScreen from './src/screens/VerifyEmailScreen';
 import ExpenseListScreen from './src/screens/ExpenseListScreen';
 import CreateGroupScreen from './src/screens/CreateGroupScreen';
-import CreateExpenseScreen from './src/screens/CreateExpenseScreen';
 import EditExpenseScreen from './src/screens/EditExpenseScreen';
 import { SettlementScreen } from './src/screens/SettlementScreen';
 import ManageLabelsScreen from './src/screens/ManageLabelsScreen';
 import ManageThemesScreen from './src/screens/ManageThemesScreen';
+import AboutScreen from './src/screens/AboutScreen';
+import ManageCategoriesScreen from './src/screens/ManageCategoriesScreen';
+import { getCategoryStrings } from './src/i18n/categoryStrings';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
+import { getStagingScreenOptions } from './src/utils/stagingHeader';
 import { setOnUnauthorized } from './src/api/http/interceptors';
 // import ExpenseDetailScreen from './src/screens/ExpenseDetailScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-console.log("Frontend API Base URL:", process.env.EXPO_PUBLIC_API_BASE_URL);
 
 
 /**
@@ -74,6 +76,8 @@ function AppNavigator() {
         screenOptions={{
           headerShown: true,
           headerBackTitle: 'Back',
+          // Staging marker lives in the header (empty in production); see utils/stagingHeader.
+          ...getStagingScreenOptions(),
         }}
         initialRouteName={isAuthenticated ? 'Home' : 'Login'}
       >
@@ -110,11 +114,6 @@ function AppNavigator() {
               options={{ title: 'Create Group' }}
             />
             <Stack.Screen
-              name="CreateExpense"
-              component={CreateExpenseScreen}
-              options={{ title: 'Add Expense' }}
-            />
-            <Stack.Screen
               name="EditExpense"
               component={EditExpenseScreen}
               options={{ title: 'Edit Expense' }}
@@ -133,6 +132,16 @@ function AppNavigator() {
               name="ManageThemes"
               component={ManageThemesScreen}
               options={{ title: 'Manage Themes' }}
+            />
+            <Stack.Screen
+              name="ManageCategories"
+              component={ManageCategoriesScreen}
+              options={{ title: getCategoryStrings().screenTitle }}
+            />
+            <Stack.Screen
+              name="About"
+              component={AboutScreen}
+              options={{ title: 'About' }}
             />
             {/* TODO: Add ExpenseDetailScreen component */}
             {/* <Stack.Screen 
