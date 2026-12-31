@@ -65,3 +65,26 @@ test('every dependabot entry targets staging and npm entries have a cooldown', (
     if (entry.startsWith(' "npm"')) assert.match(entry, /cooldown:\n\s+default-days: 7/);
   }
 });
+
+test('a supported release without an end date passes, an ended one fails', () => {
+  const rel = { ...releases, express: [{ name: '5', eolFrom: null, isEol: false }, { name: '3', eolFrom: '2015-07-05', isEol: true }] };
+  const express = (version) => ({ product: 'express', version, file: 'f' });
+  assert.deepEqual(findProblems([node('24'), pg, express('5')], rel, today), []);
+  assert.match(findProblems([node('24'), pg, express('3')], rel, today)[0], /2015-07-05/);
+});
+
+test('Expo and Prisma fail when two or more majors behind, or unreadable', () => {
+  const { findStaleMajors } = require('../runtime-eol');
+  const declared = { expo: 54, prisma: 6 };
+  assert.deepEqual(findStaleMajors(declared, { expo: 55, prisma: 7 }), []);
+  assert.match(findStaleMajors(declared, { expo: 58, prisma: 7 })[0], /expo 54.*58/);
+  assert.equal(findStaleMajors({}, { expo: 58, prisma: 7 }).length, 2);
+});
+
+test('React Native, Express, Expo and Prisma versions are read from the repo', () => {
+  const { declaredMajors } = require('../runtime-eol');
+  const products = declaredVersions(root).map((d) => d.product);
+  assert.ok(products.includes('react-native') && products.includes('express'));
+  const majors = declaredMajors(root);
+  assert.ok(majors.expo > 0 && majors.prisma > 0);
+});
