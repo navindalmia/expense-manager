@@ -110,7 +110,14 @@ function extractCheckNotes(body) {
   if (!body) return '';
   const m = body.replace(/\r/g, '').match(/^##\s*(?:what to check|tester notes)[^\n]*\n([\s\S]*?)(?=^##\s|$(?![\s\S]))/im);
   if (!m) return '';
-  const text = m[1].replace(/<!--[\s\S]*?-->/g, '').trim();
+  // Repeat until stable: one pass can leave a new "<!--" behind. An unclosed comment runs to the end.
+  let text = m[1];
+  let previous;
+  do {
+    previous = text;
+    text = text.replace(/<!--[\s\S]*?(?:-->|$)/g, '');
+  } while (text !== previous);
+  text = text.trim();
   return /^(?:[-*]\s*)?(?:n\/?a|none|tbd|-)?\.?$/i.test(text) ? '' : text;
 }
 
