@@ -9,6 +9,7 @@
 
 import React, { useRef, useState } from 'react';
 import { View, Modal, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { getScreenStrings } from '../i18n/screenStrings';
 
 export interface HomeMenuItem {
   key: string;
@@ -71,7 +72,7 @@ export default function HomeMenu({ items }: HomeMenuProps): React.ReactElement {
         style={styles.menuButton}
         testID="home-menu-button"
         accessibilityRole="button"
-        accessibilityLabel="Menu"
+        accessibilityLabel={getScreenStrings().menu}
       >
         <Text style={styles.menuGlyph}>{'⋮'}</Text>
       </TouchableOpacity>

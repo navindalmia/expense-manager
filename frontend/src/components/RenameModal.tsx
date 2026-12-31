@@ -9,10 +9,11 @@
 
 import React, { useEffect, useState } from 'react';
 import { KeyboardInsetView } from '../hooks/useKeyboardInset';
-import { View, Modal, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Modal, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getErrorMessage } from '../utils/errorHandler';
 import NameInput from './NameInput';
+import ModalActions from './ModalActions';
 
 interface RenameModalProps {
   visible: boolean;
@@ -33,12 +34,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '700', color: '#000', marginBottom: 12 },
   input: { borderWidth: 1, borderColor: '#e0e0e0', borderRadius: 4, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, color: '#333' },
   errorText: { color: '#cc0000', fontSize: 12, marginTop: 6 },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 16, gap: 10 },
-  cancelButton: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 6, backgroundColor: '#f0f0f0' },
-  cancelText: { fontSize: 14, color: '#666', fontWeight: '600' },
-  saveButton: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 6, backgroundColor: '#0066cc', minWidth: 64, alignItems: 'center' },
-  saveButtonDisabled: { backgroundColor: '#99c2ff' },
-  saveText: { fontSize: 14, color: '#fff', fontWeight: '600' },
 });
 
 export default function RenameModal({
@@ -103,24 +98,15 @@ export default function RenameModal({
               {error}
             </Text>
           )}
-          <View style={styles.actions}>
-            <TouchableOpacity
-              style={styles.cancelButton}
-              onPress={onCancel}
-              disabled={submitting}
-              testID={`${testIDPrefix}-cancel-button`}
-            >
-              <Text style={styles.cancelText}>{cancelText}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.saveButton, (submitting || !trimmed) && styles.saveButtonDisabled]}
-              onPress={handleSave}
-              disabled={submitting || !trimmed}
-              testID={`${testIDPrefix}-save-button`}
-            >
-              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveText}>{saveText}</Text>}
-            </TouchableOpacity>
-          </View>
+          <ModalActions
+            cancelText={cancelText}
+            saveText={saveText}
+            onCancel={onCancel}
+            onSave={handleSave}
+            submitting={submitting}
+            saveDisabled={submitting || !trimmed}
+            testIDPrefix={testIDPrefix}
+          />
         </View>
         </KeyboardInsetView>
       </SafeAreaView>

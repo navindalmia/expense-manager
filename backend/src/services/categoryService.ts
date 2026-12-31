@@ -123,7 +123,7 @@ async function generateUniqueCode(label: string): Promise<string> {
     .trim()
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')}`;
+    .replace(/^_|_$/g, '')}`; // runs are already one '_' here
 
   let candidate = base;
   let suffix = 1;
