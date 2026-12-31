@@ -43,7 +43,7 @@ Commit the result. If any count INCREASES versus the base baseline, the check re
 
 - Line level: `// principles-exempt: <rule-id> <reason>` on the line or the line above (any rule except P6-file-size). For hardcoded UI strings: `// i18n-exempt: <reason>`.
 - Intentionally public, unvalidated or unlimited routes: add `"<routesFile> <METHOD> <path>"` to `scripts/principles-allowlist.json` (`publicRoutes`, `unvalidatedRoutes`, `unlimitedRoutes`).
-- Whole PR: commit trailer `Principles-Exempt: <rule-id> <reason>`.
+- Whole PR: commit trailer `Principles-Exempt: <rule-id> <reason>`. Prefer the inline comment: a trailer-exempted violation is not in the baseline, so the next PR touching that file would fail on it until it is fixed or baselined.
 
 ## Trust boundary (hardened after the first adversarial review round)
 
