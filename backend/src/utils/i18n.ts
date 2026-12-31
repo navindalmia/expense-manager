@@ -7,6 +7,7 @@ import path from "path";
 i18next.use(Backend).init({
   fallbackLng: "en",                // default language if none is provided
   preload: ["en", "fr"],            // preload these languages at startup
+  initAsync: false,                 // load before import returns, so no request sees raw keys
   backend: {
     // path where translation JSON files are stored
     // loadPath: path.join(__dirname, "../locales/{{lng}}/translation.json"),
