@@ -1,8 +1,8 @@
 # Dependabot reads this file from the DEFAULT branch (master): changes here take effect only after promotion to master.
 # Version updates target staging. SECURITY updates ignore target-branch (and the options of these entries)
 # and are opened against master.
-# Groups hold minor+patch only; majors arrive as individual PRs. Which PRs auto-merge is decided by
-# .github/workflows/dependabot-automerge.yml, not by the grouping.
+# Groups hold minor+patch only; majors arrive as individual PRs. Nothing auto-merges: merge by hand
+# after CI passes. The cooldown holds back npm releases younger than 7 days.
 version: 2
 updates:
   - package-ecosystem: "npm"
@@ -10,6 +10,8 @@ updates:
     target-branch: "staging"
     schedule:
       interval: "monthly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore"
@@ -18,7 +20,7 @@ updates:
       backend-minor-patch:
         exclude-patterns: ["prisma", "@prisma/*"]
         update-types: ["minor", "patch"]
-      # Merged by hand: client and CLI must move together.
+      # Own group: client and CLI must move together.
       prisma:
         patterns: ["prisma", "@prisma/*"]
         update-types: ["minor", "patch"]
@@ -33,6 +35,8 @@ updates:
     target-branch: "staging"
     schedule:
       interval: "monthly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore"
@@ -41,7 +45,7 @@ updates:
       frontend-minor-patch:
         exclude-patterns: ["expo*", "@expo/*", "react", "react-dom", "react-native*", "@react-native*", "@react-navigation/*", "@types/react*"]
         update-types: ["minor", "patch"]
-      # Merged by hand. Patch only: an Expo SDK package or react-native "minor" can be breaking.
+      # Own group, patch only: an Expo SDK package or react-native "minor" can be breaking.
       expo-react-native:
         patterns: ["expo*", "@expo/*", "react", "react-dom", "react-native*", "@react-native*", "@react-navigation/*", "@types/react*"]
         update-types: ["patch"]
@@ -60,6 +64,8 @@ updates:
     target-branch: "staging"
     schedule:
       interval: "monthly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3
     commit-message:
       prefix: "chore"
@@ -73,6 +79,8 @@ updates:
     target-branch: "staging"
     schedule:
       interval: "monthly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3
     commit-message:
       prefix: "chore"

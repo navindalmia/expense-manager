@@ -46,3 +46,22 @@ test('repo workflows take Node from .nvmrc and all declared Node majors match it
   }
   for (const d of declaredVersions(root).filter((v) => v.product === 'nodejs')) assert.equal(d.version, major, d.file);
 });
+
+test('every file known to declare a version is still read', () => {
+  const files = new Set(declaredVersions(root).map((d) => `${d.product}:${d.file}`));
+  for (const expected of [
+    'nodejs:.nvmrc', 'nodejs:frontend/eas.json', 'nodejs:mcp-database-server/package.json',
+    'nodejs:.devcontainer/docker-compose.dev.yml', 'postgresql:docker-compose.yml',
+    'postgresql:.github/workflows/ci.yml',
+  ]) assert.ok(files.has(expected), expected);
+});
+
+test('every dependabot entry targets staging and npm entries have a cooldown', () => {
+  const text = fs.readFileSync(path.join(root, '.github', 'dependabot.yml'), 'utf8');
+  const entries = text.split(/^  - package-ecosystem:/m).slice(1);
+  assert.equal(entries.length, 5);
+  for (const entry of entries) {
+    assert.match(entry, /target-branch: "staging"/);
+    if (entry.startsWith(' "npm"')) assert.match(entry, /cooldown:\n\s+default-days: 7/);
+  }
+});

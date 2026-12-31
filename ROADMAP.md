@@ -144,8 +144,8 @@ The app works but has known gaps that must close before production.
 - [ ] Helmet.js headers audit
 - [ ] CORS locked to known origins in production
 - [ ] Secrets management via Azure Key Vault (not `.env` files)
-- [x] Dependency audit and automated updates — Dependabot added 2026-08-22 (`.github/dependabot.yml`), weekly, covers npm deps + GitHub Actions versions
-- [x] **Node/PostgreSQL end-of-life:** workflows read the Node version from `.nvmrc`; `.github/workflows/runtime-eol.yml` fails monthly when a declared Node or PostgreSQL version is within 6 months of end of life. Dependency updates: `.github/dependabot.yml` + `dependabot-automerge.yml`.
+- [x] Dependency audit and automated updates — Dependabot added 2026-08-22 (`.github/dependabot.yml`), monthly, covers npm deps + GitHub Actions versions
+- [x] **Node/PostgreSQL end-of-life:** workflows read the Node version from `.nvmrc`; `.github/workflows/runtime-eol.yml` fails monthly when a declared Node or PostgreSQL version is within 6 months of end of life. Dependency updates: `.github/dependabot.yml` (monthly, into staging, merged by hand).
 
 ### 6d. API Quality
 - [ ] OpenAPI/Swagger spec for all routes
