@@ -1,40 +1,103 @@
+# Dependabot reads this file from the DEFAULT branch (master): changes here take effect only after promotion to master.
+# Version updates target staging. SECURITY updates ignore target-branch (and the options of these entries)
+# and are opened against master.
+# Groups hold minor+patch only; majors arrive as individual PRs. Nothing auto-merges: merge by hand
+# after CI passes. The cooldown holds back npm releases younger than 7 days.
 version: 2
 updates:
-  # Backend npm dependencies
   - package-ecosystem: "npm"
     directory: "/backend"
+    target-branch: "staging"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore"
+      include: "scope"
     groups:
       backend-minor-patch:
+        exclude-patterns: ["prisma", "@prisma/*"]
         update-types: ["minor", "patch"]
+      # Own group: client and CLI must move together.
+      prisma:
+        patterns: ["prisma", "@prisma/*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "prisma"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@prisma/client"
+        update-types: ["version-update:semver-major"]
 
-  # Frontend npm dependencies
   - package-ecosystem: "npm"
     directory: "/frontend"
+    target-branch: "staging"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore"
+      include: "scope"
     groups:
       frontend-minor-patch:
+        exclude-patterns: ["expo*", "@expo/*", "react", "react-dom", "react-native*", "@react-native*", "@react-navigation/*", "@types/react*"]
         update-types: ["minor", "patch"]
+      # Own group, patch only: an Expo SDK package or react-native "minor" can be breaking.
+      expo-react-native:
+        patterns: ["expo*", "@expo/*", "react", "react-dom", "react-native*", "@react-native*", "@react-navigation/*", "@types/react*"]
+        update-types: ["patch"]
+    ignore:
+      - dependency-name: "expo*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-native*"
+        update-types: ["version-update:semver-major"]
 
-  # Root npm dependencies (Playwright, concurrently, etc.)
   - package-ecosystem: "npm"
     directory: "/"
+    target-branch: "staging"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      root-minor-patch:
+        update-types: ["minor", "patch"]
 
-  # GitHub Actions versions used in workflows (actions/checkout, setup-node, etc.)
-  # and catches deprecated Node version pins (e.g. "node-version: 20" going EOL)
+  - package-ecosystem: "npm"
+    directory: "/mcp-database-server"
+    target-branch: "staging"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      mcp-minor-patch:
+        update-types: ["minor", "patch"]
+
   - package-ecosystem: "github-actions"
     directory: "/"
+    target-branch: "staging"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
     open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      actions-minor-patch:
+        update-types: ["minor", "patch"]

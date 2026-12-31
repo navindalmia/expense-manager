@@ -5,6 +5,7 @@
   },
   "build": {
     "development": {
+      "node": "24.24.0",
       "developmentClient": true,
       "distribution": "internal",
       "android": {
@@ -16,6 +17,7 @@
       "channel": "development"
     },
     "preview": {
+      "node": "24.24.0",
       "distribution": "internal",
       "android": {
         "buildType": "apk"
@@ -29,10 +31,12 @@
       "channel": "preview"
     },
     "production": {
+      "node": "24.24.0",
       "autoIncrement": true,
       "channel": "production"
     },
     "staging": {
+      "node": "24.24.0",
       "distribution": "internal",
       "android": {
         "buildType": "apk"

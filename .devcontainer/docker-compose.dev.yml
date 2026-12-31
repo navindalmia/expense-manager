@@ -2,7 +2,7 @@ version: '3.8'
 
 services:
   app:
-    image: node:22-bullseye
+    image: node:24-bookworm
     volumes:
       - ..:/workspace:cached
     command: sleep infinity
