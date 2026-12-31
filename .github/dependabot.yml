@@ -1,6 +1,5 @@
-# Dependabot reads this file from the DEFAULT branch (master): changes here take effect only after promotion to master.
-# Version updates target staging. SECURITY updates ignore target-branch (and the options of these entries)
-# and are opened against master.
+# Dependabot reads this file from the DEFAULT branch (staging).
+# Version and security updates both open PRs into staging; they reach production with the next release.
 # Groups hold minor+patch only; majors arrive as individual PRs. Nothing auto-merges: merge by hand
 # after CI passes. The cooldown holds back npm releases younger than 7 days.
 version: 2

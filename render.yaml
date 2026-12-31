@@ -28,6 +28,9 @@ services:
       # Comma-separated allowed web origins (set in the dashboard; no wildcard).
       - key: CORS_ORIGINS
         sync: false
+      # Proxy hops in front of the app (Cloudflare + Render). Too low: all users share rate limits.
+      - key: TRUST_PROXY
+        value: "2"
       - key: PORT
         value: 4000
       - key: REQUIRE_EMAIL_VERIFICATION
@@ -75,6 +78,9 @@ services:
       # Comma-separated allowed web origins (set in the dashboard; no wildcard).
       - key: CORS_ORIGINS
         sync: false
+      # Proxy hops in front of the app (Cloudflare + Render). Too low: all users share rate limits.
+      - key: TRUST_PROXY
+        value: "2"
       - key: PORT
         value: 4000
       - key: REQUIRE_EMAIL_VERIFICATION
