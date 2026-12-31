@@ -340,3 +340,5 @@ test('report table escapes backslashes before pipes', () => {
   });
   assert.ok(report.includes('x \\\\\\| y'), report);
 });
+
+// Covers CodeQL alert #88; kept here because principles-check is a CI helper script.
