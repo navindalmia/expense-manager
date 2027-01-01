@@ -100,6 +100,13 @@ test('end to end on a git repo: a bump passes, a permission without MAJOR fails'
   assert.match(run().stdout, /app config "android" changed/);
   commit('2.0.0', addPermission);
   assert.equal(run().status, 0, run().stdout);
+
+  git('branch', '-f', 'base');
+  fs.mkdirSync(path.join(dir, 'frontend/plugins'));
+  fs.writeFileSync(path.join(dir, 'frontend/plugins/with-x.js'), 'x');
+  commit('2.1.0', addPermission);
+  assert.equal(run().status, 1);
+  assert.match(run().stdout, /frontend\/plugins\/with-x\.js changed/);
 });
 
 // Runs the real detect step of eas-staging.yml in a throwaway repo.
@@ -160,8 +167,27 @@ test('staging builds an APK only for a real native change, or when asked manuall
   assert.equal(built(() => write('frontend/assets/icon-staging.png', 'x')), 'native=true', 'staging icon');
   assert.equal(built(() => eas({ channel: 'other' })), 'native=true', 'staging profile');
 
+  for (const file of ['android/build.gradle', 'ios/Podfile', 'plugins/with-x.js', 'google-services.json', 'GoogleService-Info.plist']) {
+    assert.equal(built(() => write(`frontend/${file}`, 'x')), 'native=true', file);
+  }
+
   const head = git('rev-parse', 'HEAD');
+  // A detection error must not fail the step (the OTA job needs it) nor spend a build.
+  assert.equal(detect({ BEFORE_SHA: 'f'.repeat(40), HEAD_SHA: head }), 'native=false');
   assert.equal(detect({ EVENT: 'workflow_dispatch', BUILD_INPUT: 'true', HEAD_SHA: head }), 'native=true');
   assert.equal(detect({ EVENT: 'workflow_dispatch', BUILD_INPUT: 'false', HEAD_SHA: head }), 'native=false');
   assert.equal(detect({ BEFORE_SHA: '0'.repeat(40), HEAD_SHA: head }), 'native=true');
+});
+
+test('both eas-publish.yml jobs stamp the release commit and date before using them', () => {
+  const workflow = fs.readFileSync(path.join(__dirname, '..', '..', '.github', 'workflows', 'eas-publish.yml'), 'utf8');
+  const jobs = workflow.slice(workflow.indexOf('\njobs:')).split(/^(?= {2}[\w-]+:$)/m).slice(1);
+  assert.equal(jobs.length, 2);
+  for (const job of jobs) {
+    const commitAt = job.indexOf('echo "RELEASE_COMMIT=$HEAD_SHA" >> "$GITHUB_ENV"');
+    const dateAt = job.indexOf('echo "RELEASE_DATE=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"');
+    const useAt = job.search(/npx expo export|eas build --platform/);
+    assert.ok(commitAt > -1 && dateAt > -1 && useAt > Math.max(commitAt, dateAt), job.split('\n')[0]);
+    assert.match(job, /HEAD_SHA: \$\{\{ github\.sha \}\}/);
+  }
 });

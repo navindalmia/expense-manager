@@ -82,7 +82,12 @@ jobs:
           if echo "$BEFORE_SHA" | grep -Eq '^0+$'; then
             echo "native=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          node scripts/version-guard.js build-needed "$BEFORE_SHA" "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          # A detection error must not block the OTA update (it needs this job) or spend a build.
+          if ! RESULT="$(node scripts/version-guard.js build-needed "$BEFORE_SHA" "$HEAD_SHA")"; then
+            echo "::warning::native-change detection failed; publishing OTA only. If this push is native, run this workflow manually with build ticked."
+            RESULT="native=false"
+          fi
+          echo "$RESULT" >> "$GITHUB_OUTPUT"
 
   build:
     needs: detect-native-changes
