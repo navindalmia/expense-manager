@@ -39,6 +39,13 @@ appId: com.navindalmia.expensemanager
 - scrollUntilVisible:
     element:
       id: "edit-group-delete-button"
+# scrollUntilVisible stops as soon as the button shows, which can be a few pixels
+# short of the end of the modal (13px short gave 93.5% against the baseline in
+# run 53174062231). One more swipe pins the scroll to the end, where it clamps.
+- swipe:
+    start: "50%, 65%"
+    end: "50%, 30%"
+- waitForAnimationToEnd
 - assertVisible:
     id: "edit-group-delete-button"
 - assertScreenshot: "edit-group-delete-button-screen"
