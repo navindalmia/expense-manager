@@ -59,6 +59,27 @@ describe('aboutInfo', () => {
   });
 
 
+  it('should report the version and release of the running bundle', () => {
+    mockConstants.expoConfig = { version: '1.4.0', extra: { release: { date: '2026-12-31', commit: '0123456' } } };
+    const info = getAboutInfo();
+    expect(info.version).toBe('1.4.0');
+    expect(info.release).toEqual({ date: '2026-12-31', commit: '0123456' });
+  });
+
+  it('should report no release for a local or malformed config', () => {
+    expect(getAboutInfo().release).toBeNull();
+    mockConstants.expoConfig = { extra: { release: { date: 5 } } };
+    expect(getAboutInfo().release).toBeNull();
+  });
+
+  it('should not show the publisher versionCode as the build number after an OTA update', () => {
+    mockUpdates.isEmbeddedLaunch = false;
+    mockUpdates.updateId = 'abcdef1234567890';
+    mockUpdates.createdAt = null;
+    mockConstants.expoConfig = { version: '1.1.0', android: { versionCode: 29800000 } };
+    expect(getAboutInfo().buildNumber).toBeNull();
+  });
+
   it('should not throw when expo-updates throws', () => {
     Object.defineProperty(mockUpdates, 'isEmbeddedLaunch', { get() { throw new Error('native'); }, configurable: true });
     expect(getAboutInfo().isEmbedded).toBe(true);

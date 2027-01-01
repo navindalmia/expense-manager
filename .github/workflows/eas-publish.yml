@@ -88,6 +88,13 @@ jobs:
       - uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # 9.0.3
         with:
           eas-version: 28.5.0
+      # Read by frontend/app.config.js: the About screen's release label.
+      - name: Stamp release date and commit
+        env:
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          echo "RELEASE_COMMIT=$HEAD_SHA" >> "$GITHUB_ENV"
+          echo "RELEASE_DATE=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
       - name: Install dependencies
         working-directory: frontend
         run: npm ci --legacy-peer-deps
@@ -188,6 +195,13 @@ jobs:
       - uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # 9.0.3
         with:
           eas-version: 28.5.0
+      # Read by frontend/app.config.js: the About screen's release label.
+      - name: Stamp release date and commit
+        env:
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          echo "RELEASE_COMMIT=$HEAD_SHA" >> "$GITHUB_ENV"
+          echo "RELEASE_DATE=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
       - name: Install dependencies
         working-directory: frontend
         run: npm ci --legacy-peer-deps

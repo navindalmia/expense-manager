@@ -49,7 +49,8 @@ appId: com.navindalmia.expensemanager
     id: "about-version"
 - assertVisible:
     id: "about-environment"
-# Full-screen baseline, taken from the CI emulator. The Build and Server rows are
-# stable there (fixed versionCode, fixed emulator backend host), so they are part
-# of the pixels; a wrong environment label shows up as a pixel diff.
+- assertVisible:
+    id: "about-release"
+# Full-screen baseline, taken from the CI emulator. The Release row reads "Local build"
+# there and ci.yml pins PRODUCTION_VERSION_CODE so the Build row is stable; a wrong environment label shows up as a pixel diff.
 - assertScreenshot: "about-screen"

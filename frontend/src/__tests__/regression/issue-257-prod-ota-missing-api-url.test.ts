@@ -25,7 +25,11 @@ describe('issue #257: OTA publishes always carry the API URL', () => {
   it('should publish only an already exported and verified bundle', () => {
     const steps = publishSteps();
     expect(steps.length).toBeGreaterThan(0);
-    for (const step of steps) expect(step).toContain('--skip-bundler --input-dir dist');
+    for (const step of steps) {
+      expect(step).toContain('--skip-bundler --input-dir dist');
+      // `if: always()` or continue-on-error would publish even when the bundle check failed.
+      expect(step).not.toMatch(/\bif:|continue-on-error/);
+    }
   });
 
   it('should export with the URL and a clear cache, then verify, then publish', () => {

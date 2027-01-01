@@ -195,6 +195,12 @@ function fetchCheckNotes(subjects, repo, env = process.env, run = execFileSync) 
   return notes;
 }
 
+// Mirrors runtimeVersionFor in frontend/app.config.js: "<major>.0.0".
+function runtimeVersionOf(version) {
+  const major = /^(\d+)\./.exec(version);
+  return major ? `${major[1]}.0.0` : 'unknown';
+}
+
 function templateMeta(before, head, subjects) {
   const config = readFileOr('frontend/app.config.js', '');
   const version = (config.match(/"version":\s*"([^"]+)"/) || [])[1] || 'unknown';
@@ -203,7 +209,7 @@ function templateMeta(before, head, subjects) {
   const dateMatch = prevTag.match(/^staging-(\d{4})(\d{2})(\d{2})-/);
   return {
     appVersion: version,
-    runtimeVersion: version, // runtimeVersion.policy is "appVersion"
+    runtimeVersion: runtimeVersionOf(version),
     sha: gitOr(['rev-parse', '--short=7', head], head),
     branch: process.env.GITHUB_REF_NAME || 'staging',
     buildKind: process.env.BUILD_KIND || 'ota',
@@ -259,6 +265,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  runtimeVersionOf,
   buildReleaseNotes,
   buildReleaseNotesList,
   buildReleaseTemplate,

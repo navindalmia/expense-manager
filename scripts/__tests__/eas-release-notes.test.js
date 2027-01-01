@@ -201,3 +201,10 @@ test('check notes never keep a comment opener from nested or unclosed comments',
     assert.match(notes, /^Open Themes/);
   }
 });
+
+test('runtime version follows the major only', () => {
+  const { runtimeVersionOf } = require('../eas-release-notes');
+  assert.equal(runtimeVersionOf('1.4.2'), '1.0.0');
+  assert.equal(runtimeVersionOf('2.0.1'), '2.0.0');
+  assert.equal(runtimeVersionOf('unknown'), 'unknown');
+});

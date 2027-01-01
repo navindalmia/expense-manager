@@ -1,0 +1,30 @@
+name: Version guard
+
+# A native change needs a MAJOR app version bump, and a PR into master that changes
+# frontend app code needs a higher version than master (docs/staging-environment.md).
+# Binding only once the owner marks "version-guard" as a required check.
+on:
+  pull_request:
+    branches: [staging, master]
+    # edited: a retargeted PR must be re-evaluated against its new base.
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  version-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Version guard
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: node scripts/version-guard.js "origin/$BASE_REF" "$BASE_REF"

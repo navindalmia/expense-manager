@@ -16,6 +16,8 @@ export interface AboutInfo {
   version: string;
   buildNumber: string | null;
   environment: AppEnvironment;
+  /** Date and short commit baked in at export/build time; null in local runs. */
+  release: { date: string; commit: string } | null;
   updateId: string | null;
   updateCreatedAt: string | null;
   isEmbedded: boolean;
@@ -29,15 +31,25 @@ function resolveEnvironment(): AppEnvironment {
   }
 }
 
-function resolveBuildNumber(): string | null {
+// expoConfig comes from the running bundle: after an over-the-air update its versionCode
+// is the publish machine's, not the installed APK's, so it is only shown for the embedded bundle.
+function resolveBuildNumber(isEmbedded: boolean): string | null {
   try {
     const native = Constants.nativeBuildVersion;
     if (native) return String(native);
+    if (!isEmbedded) return null;
     const code = Constants.expoConfig?.android?.versionCode;
     return code ? String(code) : null;
   } catch {
     return null;
   }
+}
+
+function resolveRelease(): AboutInfo['release'] {
+  const release: unknown = Constants.expoConfig?.extra?.release;
+  if (typeof release !== 'object' || release === null) return null;
+  const { date, commit } = release as { date?: unknown; commit?: unknown };
+  return typeof date === 'string' && typeof commit === 'string' ? { date, commit } : null;
 }
 
 function resolveUpdate(): Pick<AboutInfo, 'updateId' | 'updateCreatedAt' | 'isEmbedded'> {
@@ -53,11 +65,13 @@ function resolveUpdate(): Pick<AboutInfo, 'updateId' | 'updateCreatedAt' | 'isEm
 }
 
 export function getAboutInfo(): AboutInfo {
+  const update = resolveUpdate();
   return {
     appName: Constants.expoConfig?.name ?? 'Expense Manager',
     version: Constants.expoConfig?.version ?? 'unknown',
-    buildNumber: resolveBuildNumber(),
+    buildNumber: resolveBuildNumber(update.isEmbedded),
+    release: resolveRelease(),
     environment: resolveEnvironment(),
-    ...resolveUpdate(),
+    ...update,
   };
 }

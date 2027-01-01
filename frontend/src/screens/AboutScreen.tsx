@@ -44,6 +44,9 @@ export default function AboutScreen(): React.JSX.Element {
     ? 'Embedded build'
     : `${info.updateId}${info.updateCreatedAt ? ` (${info.updateCreatedAt})` : ''}`;
 
+  const strings = getScreenStrings();
+  const releaseValue = info.release ? `${info.release.date} (${info.release.commit})` : strings.localBuild;
+
   return (
     <ScreenContainer>
     <ScrollView style={styles.container} contentContainerStyle={styles.content} testID="about-screen">
@@ -53,8 +56,9 @@ export default function AboutScreen(): React.JSX.Element {
         <Text style={styles.environment} testID="about-environment">{`Environment: ${envLabel}`}</Text>
       </View>
       <View style={styles.card}>
-        {info.buildNumber ? <Row id="about-build" label={getScreenStrings().build} value={info.buildNumber} /> : null}
-        <Row id="about-update" label={getScreenStrings().update} value={updateValue} />
+        <Row id="about-release" label={strings.release} value={releaseValue} />
+        {info.buildNumber ? <Row id="about-build" label={strings.build} value={info.buildNumber} /> : null}
+        <Row id="about-update" label={strings.update} value={updateValue} />
       </View>
       {info.environment === 'staging' ? <UpdateCheck /> : null}
       {info.environment === 'staging' ? <DeviceDiagnostics /> : null}
