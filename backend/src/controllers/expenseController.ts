@@ -5,6 +5,7 @@ import { createExpenseSchema, updateExpenseSchema, suggestQuerySchema } from "..
 import { SplitType } from "@prisma/client";
 import { ZodError } from "zod";
 import { AppError } from "../errors/AppError";
+import { logger } from '../utils/logger';
 
 // Titles shorter than this are too ambiguous to infer a category from
 const MIN_CATEGORY_SUGGEST_TITLE_LENGTH = 2;
@@ -61,13 +62,13 @@ export async function getGroupExpenses(req: Request, res: Response) {
       statusCode: 200,
       data: expenses,
     });
-  } catch (err: any) {
+  } catch (err) {
     // Let error handler middleware manage all errors
     if (err instanceof AppError) {
       throw err;
     }
-    console.error('Failed to fetch group expenses:', err);
-    throw new AppError('Failed to fetch expenses', 500, 'FETCH_ERROR', { error: err });
+    logger.error('Failed to fetch group expenses', err);
+    throw new AppError('EXPENSE.FETCH_ERROR', 500, 'FETCH_ERROR', { error: err });
   }
 }
 
@@ -100,7 +101,7 @@ export async function suggestExpenses(req: Request, res: Response, next?: NextFu
       try {
         categorySuggestion = await expenseService.suggestCategoryForTitle(userId, title, matches);
       } catch (suggestionError) {
-        console.error('Failed to compute category suggestion (non-fatal):', suggestionError);
+        logger.error('Failed to compute category suggestion (non-fatal)', suggestionError);
       }
     }
 
@@ -122,7 +123,7 @@ export async function suggestExpenses(req: Request, res: Response, next?: NextFu
           details: err.issues,
         });
       }
-      console.error(err);
+      logger.error('suggestExpenses failed', err);
       return res.status(500).json({
         statusCode: 500,
         error: err instanceof Error ? err.message : 'Failed to search expenses',
@@ -183,7 +184,7 @@ export async function createExpense(req: Request, res: Response, next?: NextFunc
           details: err.issues,
         });
       }
-      console.error(err);
+      logger.error('createExpense failed', err);
       return res.status(500).json({
         statusCode: 500,
         error: err instanceof Error ? err.message : 'Failed to create expense',
@@ -237,7 +238,7 @@ export async function deleteExpense(req: Request, res: Response, next?: NextFunc
     if (next) {
       next(err);
     } else {
-      console.error(err);
+      logger.error('deleteExpense failed', err);
       return res.status(500).json({
         statusCode: 500,
         error: err instanceof Error ? err.message : 'Failed to delete expense',
@@ -294,7 +295,7 @@ export async function getExpenseById(req: Request, res: Response, next?: NextFun
     if (next) {
       next(err);
     } else {
-      console.error(err);
+      logger.error('getExpenseById failed', err);
       return res.status(500).json({
         statusCode: 500,
         error: err instanceof Error ? err.message : 'Failed to fetch expense',
@@ -380,7 +381,7 @@ export async function updateExpense(req: Request, res: Response, next?: NextFunc
           details: err.issues,
         });
       }
-      console.error(err);
+      logger.error('updateExpense failed', err);
       return res.status(500).json({
         statusCode: 500,
         error: err instanceof Error ? err.message : 'Failed to update expense',

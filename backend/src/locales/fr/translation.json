@@ -1,5 +1,7 @@
 {
   "GENERAL": {
+    "RELATED_RECORD_NOT_FOUND": "Enregistrement associé introuvable",
+    "DATABASE_ERROR": "Une erreur de base de données est survenue",
     "INTERNAL_SERVER_ERROR": "Erreur interne du serveur.",
     "UNKNOWN_ERROR": "Une erreur inconnue s'est produite."
   },
@@ -20,6 +22,14 @@
     "NO_EMOJI": "Les emojis ne sont pas autorisés dans les noms."
   },
   "EXPENSE": {
+    "FETCH_ERROR": "Échec du chargement des dépenses",
+    "PAYER_NOT_MEMBER": "Le payeur n'est pas membre de ce groupe",
+    "CREATE_ERROR": "Échec de la création de la dépense",
+    "DELETE_ERROR": "Échec de la suppression de la dépense",
+    "FETCH_ONE_ERROR": "Échec du chargement de la dépense",
+    "TITLE_REQUIRED": "Le titre de la dépense est requis",
+    "AMOUNT_NOT_POSITIVE": "Le montant de la dépense doit être supérieur à 0",
+    "UPDATE_ERROR": "Échec de la mise à jour de la dépense",
     "SPLIT_SUM_MISMATCH": "La somme des montants ne correspond pas au total.",
     "SPLIT_AMOUNT_INVALID": "Chaque montant de répartition doit être supérieur à 0.",
     "SPLIT_PERCENTAGE_INVALID": "Les pourcentages doivent totaliser 100 %, et chaque pourcentage doit être supérieur à 0.",
@@ -55,6 +65,17 @@
     "NAME_EXISTS": "Une étiquette portant ce nom existe déjà."
   },
   "GROUP": {
+    "ID_REQUIRED": "L'identifiant du groupe est requis",
+    "ID_INVALID": "Identifiant de groupe invalide",
+    "MEMBER_IDS_REQUIRED": "Les identifiants du groupe et du membre sont requis",
+    "MEMBER_IDS_INVALID": "Identifiant de groupe ou de membre invalide",
+    "FETCH_ERROR": "Échec du chargement des groupes",
+    "LOOKUP_NOT_FOUND": "Groupe non trouvé",
+    "ALREADY_MEMBER": "L'utilisateur est déjà membre de ce groupe",
+    "EDIT_UNAUTHORIZED": "Non autorisé : seul le créateur du groupe peut le modifier",
+    "NAME_EMPTY": "Le nom du groupe ne peut pas être vide",
+    "NAME_LENGTH": "Le nom du groupe doit contenir moins de 100 caractères",
+    "DESCRIPTION_LENGTH": "La description doit contenir moins de 500 caractères",
     "NAME_REQUIRED": "Le nom du groupe est requis.",
     "NAME_TOO_LONG": "Le nom du groupe doit contenir moins de 100 caractères.",
     "CURRENCY_NOT_FOUND": "La devise sélectionnée n'est pas disponible.",

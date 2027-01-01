@@ -128,7 +128,7 @@ export async function signup(req: Request, res: Response): Promise<void> {
         success: false,
         message: 'Validation failed',
         error: 'VALIDATION_ERROR',
-        details: zodError.issues.map((issue: any) => ({
+        details: zodError.issues.map((issue) => ({
           field: issue.path.join('.'),
           message: issue.message,
         })),
@@ -136,7 +136,7 @@ export async function signup(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    console.error('Signup error:', error);
+    logger.error('Signup error', error);
     res.status(500).json({
       success: false,
       message: 'Failed to create account',
@@ -262,7 +262,7 @@ export async function login(req: Request, res: Response): Promise<void> {
         success: false,
         message: 'Validation failed',
         error: 'VALIDATION_ERROR',
-        details: zodError.issues.map((issue: any) => ({
+        details: zodError.issues.map((issue) => ({
           field: issue.path.join('.'),
           message: issue.message,
         })),
@@ -270,7 +270,7 @@ export async function login(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    console.error('Login error:', error);
+    logger.error('Login error', error);
     res.status(500).json({
       success: false,
       message: 'Login failed',
@@ -322,7 +322,7 @@ export async function getCurrentUser(req: Request, res: Response): Promise<void>
       data: user,
     });
   } catch (error) {
-    console.error('Get current user error:', error);
+    logger.error('Get current user error', error);
     res.status(500).json({
       success: false,
       message: 'Failed to get user info',
@@ -390,7 +390,7 @@ export async function verifyEmail(req: Request, res: Response): Promise<void> {
         user: verifiedUser,
       },
     });
-  } catch (error: any) {
+  } catch (error) {
     if (error instanceof ZodError) {
       // Generic error message to prevent email enumeration
       res.status(400).json({
@@ -402,7 +402,7 @@ export async function verifyEmail(req: Request, res: Response): Promise<void> {
     }
     
     // Generic error message to prevent email enumeration
-    logger.warn('Email verification failed', { error: error?.message });
+    logger.warn('Email verification failed', { error: error instanceof Error ? error.message : undefined });
     
     res.status(400).json({
       success: false,

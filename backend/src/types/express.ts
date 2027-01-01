@@ -7,6 +7,7 @@
 declare global {
   namespace Express {
     interface Request {
+      language?: string;
       user?: {
         id: number;
         emailVerified?: boolean;

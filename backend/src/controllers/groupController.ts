@@ -122,13 +122,13 @@ export async function addMemberByEmail(
     const { email } = addMemberSchema.parse(req.body);
     
     if (!id) {
-      throw new AppError('Group ID is required', 400, 'MISSING_GROUP_ID');
+      throw new AppError('GROUP.ID_REQUIRED', 400, 'MISSING_GROUP_ID');
     }
     
     const groupId = parseInt(id, 10);
 
     if (isNaN(groupId)) {
-      throw new AppError('Invalid group ID', 400, 'INVALID_GROUP_ID', { groupId: id });
+      throw new AppError('GROUP.ID_INVALID', 400, 'INVALID_GROUP_ID', { groupId: id });
     }
 
     // Get userId from JWT token via auth middleware
@@ -202,13 +202,13 @@ export async function updateGroup(
     const { id } = req.params;
     
     if (!id) {
-      throw new AppError('Group ID is required', 400, 'MISSING_GROUP_ID');
+      throw new AppError('GROUP.ID_REQUIRED', 400, 'MISSING_GROUP_ID');
     }
     
     const groupId = parseInt(id, 10);
 
     if (isNaN(groupId)) {
-      throw new AppError('Invalid group ID', 400, 'INVALID_GROUP_ID', { groupId: id });
+      throw new AppError('GROUP.ID_INVALID', 400, 'INVALID_GROUP_ID', { groupId: id });
     }
 
     // Get userId from JWT token via auth middleware
@@ -240,7 +240,7 @@ export async function removeMember(
     
     if (!id || !memberId) {
       throw new AppError(
-        'Group ID and member ID are required',
+        'GROUP.MEMBER_IDS_REQUIRED',
         400,
         'MISSING_PARAMS'
       );
@@ -251,7 +251,7 @@ export async function removeMember(
 
     if (isNaN(groupId) || isNaN(memberIdNum)) {
       throw new AppError(
-        'Invalid group ID or member ID',
+        'GROUP.MEMBER_IDS_INVALID',
         400,
         'INVALID_ID_FORMAT',
         { groupId: id, memberId }
@@ -286,13 +286,13 @@ export async function deleteGroup(
     const { id } = req.params;
     
     if (!id) {
-      throw new AppError('Group ID is required', 400, 'MISSING_GROUP_ID');
+      throw new AppError('GROUP.ID_REQUIRED', 400, 'MISSING_GROUP_ID');
     }
     
     const groupId = parseInt(id, 10);
 
     if (isNaN(groupId)) {
-      throw new AppError('Invalid group ID', 400, 'INVALID_GROUP_ID', { groupId: id });
+      throw new AppError('GROUP.ID_INVALID', 400, 'INVALID_GROUP_ID', { groupId: id });
     }
 
     // Get userId from JWT token via auth middleware

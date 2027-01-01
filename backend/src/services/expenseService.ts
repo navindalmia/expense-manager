@@ -17,7 +17,7 @@ import { rankMatches } from "../lib/fuzzyMatch";
 import { suggestCategoryCode } from "../lib/categoryKeywordDictionary";
 import { assertGroupActive, assertGroupMember, assertExpenseAccess, expenseNotFound, isGroupMember, accessibleGroupWhere, assertCallerInGroup } from './groupGuards';
 import { assertCategoryPickable, usableCategoryWhere, CATEGORY_PUBLIC_SELECT } from './categoryService';
-
+import { logger } from '../utils/logger';
 const SUGGESTION_LIMIT = 5;
 // Most recent expenses scanned for autocomplete, to bound memory per keystroke
 const SUGGESTION_CANDIDATE_CAP = 500;
@@ -92,7 +92,7 @@ export async function getGroupExpenses(groupId: number, userId: number) {
     if (error instanceof AppError) {
       throw error; // Re-throw AppError with proper context
     }
-    throw new AppError('Failed to fetch expenses', 500, 'FETCH_ERROR', { error });
+    throw new AppError('EXPENSE.FETCH_ERROR', 500, 'FETCH_ERROR', { error });
   }
 }
 
@@ -182,7 +182,7 @@ export async function createExpense(data: {
     // Verify paidById user is a member of the group
     if (!isGroupMember(group, paidById)) {
       throw new AppError(
-        'Payer is not a member of this group',
+        'EXPENSE.PAYER_NOT_MEMBER',
         403,
         'USER_NOT_GROUP_MEMBER',
         { groupId, paidById }
@@ -273,7 +273,7 @@ export async function createExpense(data: {
           },
         });
       } catch (auditError) {
-        console.error('Failed to write category suggestion audit:', auditError);
+        logger.error('Failed to write category suggestion audit', auditError);
       }
     }
 
@@ -285,21 +285,21 @@ export async function createExpense(data: {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === 'P2025') {
         throw new AppError(
-          'Related record not found',
+          'GENERAL.RELATED_RECORD_NOT_FOUND',
           404,
           'RELATED_RECORD_NOT_FOUND',
           { error: error.message }
         );
       }
       throw new AppError(
-        'Database error occurred',
+        'GENERAL.DATABASE_ERROR',
         500,
         'DATABASE_ERROR',
         { error: error.message }
       );
     }
     throw new AppError(
-      'Failed to create expense',
+      'EXPENSE.CREATE_ERROR',
       500,
       'CREATE_EXPENSE_ERROR',
       { error: error instanceof Error ? error.message : String(error) }
@@ -343,7 +343,7 @@ export async function deleteExpense(expenseId: number, userId: number) {
       throw error;
     }
     throw new AppError(
-      'Failed to delete expense',
+      'EXPENSE.DELETE_ERROR',
       500,
       'DELETE_ERROR',
       { expenseId, error }
@@ -385,7 +385,7 @@ export async function getExpenseById(expenseId: number, userId: number) {
     if (error instanceof AppError) {
       throw error;
     }
-    throw new AppError('Failed to fetch expense', 500, 'FETCH_ERROR', { error });
+    throw new AppError('EXPENSE.FETCH_ONE_ERROR', 500, 'FETCH_ERROR', { error });
   }
 }
 
@@ -454,11 +454,11 @@ export async function updateExpense(
 
     // Validation
     if (title !== undefined && (!title || title.trim().length === 0)) {
-      throw new AppError('Expense title is required', 400, 'INVALID_TITLE');
+      throw new AppError('EXPENSE.TITLE_REQUIRED', 400, 'INVALID_TITLE');
     }
 
     if (amount !== undefined && amount <= 0) {
-      throw new AppError('Expense amount must be greater than 0', 400, 'INVALID_AMOUNT');
+      throw new AppError('EXPENSE.AMOUNT_NOT_POSITIVE', 400, 'INVALID_AMOUNT');
     }
 
     const finalAmount = amount ?? expense.amount;
@@ -486,7 +486,7 @@ export async function updateExpense(
     if (paidById !== undefined) {
       if (!isGroupMember(expense.group, paidById)) {
         throw new AppError(
-          'Payer is not a member of this group',
+          'EXPENSE.PAYER_NOT_MEMBER',
           403,
           'USER_NOT_GROUP_MEMBER',
           { groupId: expense.group.id, paidById }
@@ -501,7 +501,7 @@ export async function updateExpense(
     // previous bug where e.g. an amount-only edit recalculated
     // finalSplitAmounts correctly but never got persisted (see below) because
     // the write-back was gated on splitWithIds alone.
-    const finalSplitIds = splitWithIds ?? expense.splitWith.map((u: any) => u.id);
+    const finalSplitIds = splitWithIds ?? expense.splitWith.map((u) => u.id);
     const resolvedSplit: ResolvedSplit | null =
       finalSplitIds.length > 0
         ? resolveSplit({
@@ -575,21 +575,21 @@ export async function updateExpense(
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === 'P2025') {
         throw new AppError(
-          'Related record not found',
+          'GENERAL.RELATED_RECORD_NOT_FOUND',
           404,
           'RELATED_RECORD_NOT_FOUND',
           { error: error.message }
         );
       }
       throw new AppError(
-        'Database error occurred',
+        'GENERAL.DATABASE_ERROR',
         500,
         'DATABASE_ERROR',
         { error: error.message }
       );
     }
     throw new AppError(
-      'Failed to update expense',
+      'EXPENSE.UPDATE_ERROR',
       500,
       'UPDATE_EXPENSE_ERROR',
       { error: error instanceof Error ? error.message : String(error) }
