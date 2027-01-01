@@ -11,7 +11,7 @@
  * iOS keeps KeyboardAvoidingView and always gets 0 here.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Keyboard, Platform, ScrollView, TextInput, View, ViewProps } from 'react-native';
+import { Keyboard, Platform, ScrollView, TextInput, View, ViewProps, type ViewInstance, type ScrollViewInstance } from 'react-native';
 
 export function computeKeyboardOverlap(containerBottom: number | null, keyboardTop: number | null): number {
   if (containerBottom === null || keyboardTop === null) return 0;
@@ -19,11 +19,11 @@ export function computeKeyboardOverlap(containerBottom: number | null, keyboardT
 }
 
 function useKeyboardInset(): {
-  ref: React.RefObject<View | null>;
+  ref: React.RefObject<ViewInstance | null>;
   onLayout: () => void;
   inset: number;
 } {
-  const ref = useRef<View>(null);
+  const ref = useRef<ViewInstance>(null);
   const keyboardTop = useRef<number | null>(null);
   const [inset, setInset] = useState(0);
 
@@ -93,10 +93,10 @@ export function computeScrollDelta(fieldBottom: number, visibleBottom: number, m
  * the keyboard stays up, where Android emits no show event).
  */
 export function useScrollFocusedInputIntoView(): {
-  scrollRef: React.RefObject<ScrollView | null>;
+  scrollRef: React.RefObject<ScrollViewInstance | null>;
   scrollProps: { onScroll: (e: { nativeEvent: { contentOffset: { y: number } } }) => void; onTouchEnd: () => void; scrollEventThrottle: number };
 } {
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const offsetY = useRef(0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
@@ -106,7 +106,7 @@ export function useScrollFocusedInputIntoView(): {
     const field = TextInput.State.currentlyFocusedInput?.();
     const sv = scrollRef.current;
     if (keyboardTop === undefined || !field || !sv) return;
-    (sv as unknown as View).measureInWindow((_x: number, svY: number, _w: number, svH: number) => {
+    (sv as unknown as ViewInstance).measureInWindow((_x: number, svY: number, _w: number, svH: number) => {
       const visibleBottom = Math.min(svY + svH, keyboardTop);
       field.measureInWindow((_fx: number, fy: number, _fw: number, fh: number) => {
         const delta = computeScrollDelta(fy + fh, visibleBottom);

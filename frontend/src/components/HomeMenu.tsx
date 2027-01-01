@@ -8,7 +8,7 @@
  */
 
 import React, { useRef, useState } from 'react';
-import { View, Modal, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Modal, Text, TouchableOpacity, StyleSheet, type ViewInstance } from 'react-native';
 import { getScreenStrings } from '../i18n/screenStrings';
 
 export interface HomeMenuItem {
@@ -39,7 +39,7 @@ const styles = StyleSheet.create({
 export default function HomeMenu({ items }: HomeMenuProps): React.ReactElement {
   const [open, setOpen] = useState(false);
   const [top, setTop] = useState(FALLBACK_TOP);
-  const anchorRef = useRef<View>(null);
+  const anchorRef = useRef<ViewInstance>(null);
   const closing = useRef(false);
 
   // Open just below the button, wherever the header puts it (status bar, notch, edge-to-edge).

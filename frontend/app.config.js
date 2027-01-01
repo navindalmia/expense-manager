@@ -24,16 +24,10 @@
 const baseConfig = {
   "name": "expense-manager",
   "slug": "expense-manager",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "orientation": "portrait",
   "icon": "./assets/icon.png",
   "userInterfaceStyle": "light",
-  "newArchEnabled": true,
-  "splash": {
-    "image": "./assets/splash-icon.png",
-    "resizeMode": "contain",
-    "backgroundColor": "#ffffff"
-  },
   "ios": {
     "bundleIdentifier": "com.navindalmia.expensemanager",
     "supportsTablet": true
@@ -44,7 +38,6 @@ const baseConfig = {
       "foregroundImage": "./assets/adaptive-icon.png",
       "backgroundColor": "#ffffff"
     },
-    "edgeToEdgeEnabled": true,
     "predictiveBackGestureEnabled": false
   },
   "web": {
@@ -55,6 +48,9 @@ const baseConfig = {
       "projectId": "63b2fcf6-3023-4438-ae0c-1cae0a79d675"
     }
   },
+  "plugins": [
+    ["expo-splash-screen", { "image": "./assets/splash-icon.png", "resizeMode": "contain", "backgroundColor": "#ffffff" }]
+  ],
   "owner": "navindalmia",
   "updates": {
     "url": "https://u.expo.dev/63b2fcf6-3023-4438-ae0c-1cae0a79d675"

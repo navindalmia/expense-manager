@@ -136,10 +136,10 @@ describe('staging OTA update behaviour', () => {
 });
 
 describe('runtimeVersion', () => {
-  it.each([[{}], [{ APP_VARIANT: 'staging' }]])('should stay exactly 1.0.0 for major 1 (%j)', (env) => {
+  it.each([[{}], [{ APP_VARIANT: 'staging' }]])('should be 2.0.0 so SDK 54 binaries (1.0.0) never receive SDK 58 updates (%j)', (env) => {
     const { expo } = buildConfig(env);
-    expect(expo.version).toBe('1.1.0');
-    expect(expo.runtimeVersion).toBe('1.0.0');
+    expect(expo.version).toBe('2.0.0');
+    expect(expo.runtimeVersion).toBe('2.0.0');
   });
 
   it('should follow the major only', () => {

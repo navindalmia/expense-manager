@@ -45,8 +45,10 @@ appId: com.navindalmia.expensemanager
     id: "home-menu-about"
 - assertVisible:
     id: "about-screen"
+# 2.0.0 is the first SDK 58 release; an SDK 54 build or bundle would show 1.x here.
 - assertVisible:
     id: "about-version"
+    text: "Version 2\\.0\\.0"
 - assertVisible:
     id: "about-environment"
 - assertVisible:

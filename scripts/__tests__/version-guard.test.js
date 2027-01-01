@@ -94,7 +94,7 @@ test('end to end on a git repo: a bump passes, a permission without MAJOR fails'
   commit('1.2.0');
   assert.equal(run().status, 0, run().stdout + run().stderr);
 
-  const addPermission = (s) => s.replace('"edgeToEdgeEnabled": true,', '"edgeToEdgeEnabled": true,\n    "permissions": ["CAMERA"],');
+  const addPermission = (s) => s.replace('"predictiveBackGestureEnabled": false', '"permissions": ["CAMERA"],\n    "predictiveBackGestureEnabled": false');
   commit('1.3.0', addPermission);
   assert.equal(run().status, 1);
   assert.match(run().stdout, /app config "android" changed/);
@@ -161,7 +161,7 @@ test('staging builds an APK only for a real native change, or when asked manuall
   assert.equal(built(() => eas({ channel: 'staging', env: { A: '2' } })), 'native=false', 'eas env only');
   assert.equal(built(() => write('frontend/package-lock.json', '{}')), 'native=false', 'lock file only');
   assert.equal(built(() => pkg('1.2.0', { 'expo-camera': '~1.0.0' })), 'native=true', 'native dependency');
-  const permission = (s) => s.replace('"edgeToEdgeEnabled": true,', '"edgeToEdgeEnabled": true,\n    "permissions": ["CAMERA"],');
+  const permission = (s) => s.replace('"predictiveBackGestureEnabled": false', '"permissions": ["CAMERA"],\n    "predictiveBackGestureEnabled": false');
   assert.equal(built(() => app('1.2.0', permission)), 'native=true', 'permission');
   assert.equal(built(() => { app('2.0.0', permission); pkg('2.0.0', { 'expo-camera': '~1.0.0' }); }), 'native=true', 'major');
   assert.equal(built(() => write('frontend/assets/icon-staging.png', 'x')), 'native=true', 'staging icon');
