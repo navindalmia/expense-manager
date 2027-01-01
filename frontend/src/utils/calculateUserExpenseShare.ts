@@ -42,8 +42,11 @@ export function calculateUserExpenseShare(exp: Expense, userId: number | undefin
       // exp.splitPercentage[0], which is splitWith[0]'s percentage, not
       // the payer's -- attributing another member's share to the payer.
     } else if (exp.splitType === 'AMOUNT' && exp.splitAmount) {
-      // Amount split: total - sum of others' amounts
-      return exp.amount - exp.splitAmount.reduce((a, b) => a + b, 0);
+      // Payer in the split: their own entered amount. Otherwise the remainder.
+      const payerIndex = exp.splitWith?.findIndex((m) => m.id === exp.paidBy?.id) ?? -1;
+      return payerIndex !== -1
+        ? exp.splitAmount[payerIndex] ?? 0
+        : exp.amount - exp.splitAmount.reduce((a, b) => a + b, 0);
     } else if (!exp.splitWith || exp.splitWith.length === 0) {
       // No split - user pays full amount
       return exp.amount;

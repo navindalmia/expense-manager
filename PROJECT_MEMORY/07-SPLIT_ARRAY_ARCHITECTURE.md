@@ -4,12 +4,12 @@ Current, durable convention for how expense splits are stored and loaded. Read b
 
 ## Array Storage Format
 
-The payer is stored separately from the split arrays — split arrays contain **only** the other members, indexed positionally against `splitWithIds`.
+The payer is stored in `paidById`. Split arrays hold one entry per split member, indexed positionally against `splitWithIds`; the payer **is** one of those members when they share the cost, and is absent when they opted out. Share calculations must look the payer up by ID in `splitWith`, not assume they are excluded.
 
 **Backend (`expenseService.ts`):**
 ```typescript
 expense.paidById = 3               // Payer, stored separately
-expense.splitWithIds = [1, 2]      // Split members only — payer NOT included
+expense.splitWithIds = [1, 2]      // Split members; would include 3 if the payer shared the cost
 expense.splitAmount = [25, 25]     // [member[0]_amt, member[1]_amt] — positional, matches splitWithIds
 expense.splitPercentage = [50, 50] // [member[0]_%, member[1]_%]
 ```
@@ -22,7 +22,7 @@ splitPercentage: { 1: '50', 2: '50' }
 paidById: 3 // separate from split maps, same as backend
 ```
 
-**Loading (`EditExpenseScreen.tsx`):** map arrays back to state via **direct** positional indexing — no `+1` offset for the payer, since the payer isn't in the array:
+**Loading (`EditExpenseScreen.tsx`):** map arrays back to state via **direct** positional indexing — no `+1` offset for the payer; if the payer is a split member they already have their own slot:
 ```typescript
 expense.splitWith.forEach((user, idx) => {
   updateAmount(user.id, expense.splitAmount[idx].toString());
