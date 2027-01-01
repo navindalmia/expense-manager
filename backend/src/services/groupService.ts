@@ -76,8 +76,8 @@ function calculateUserExpenseShare(exp: ExpenseWithSplit, userId: number): numbe
         : 0;
     }
     if (exp.splitType === 'AMOUNT' && exp.splitAmount) {
-      // Amount split: total - sum of others' amounts
-      return exp.amount - exp.splitAmount.reduce((a, b) => a + b, 0);
+      // Payer in the split: their own entered amount. Otherwise the remainder.
+      return userIndex !== -1 ? exp.splitAmount[userIndex] ?? 0 : exp.amount - exp.splitAmount.reduce((a, b) => a + b, 0);
     }
     if (!exp.splitWith || exp.splitWith.length === 0) {
       // No split - user pays full amount
