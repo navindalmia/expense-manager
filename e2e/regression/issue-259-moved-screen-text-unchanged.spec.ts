@@ -89,8 +89,9 @@ test('should show the same Settlement breakdown text', async ({ page, request })
     await page.getByTestId('summary-toggle').click();
     await page.getByText('Tap to see settlement breakdown').click();
 
+    // The navigation header repeats the title in a heading; the moved string is the screen's own div.
     for (const text of ['Settlement Breakdown', 'Paid:', 'Owes in splits:']) {
-      await expect(page.getByText(text, { exact: true })).toBeVisible();
+      await expect(page.getByText(text, { exact: true }).and(page.locator('div'))).toBeVisible();
     }
   } finally {
     const res = await request.delete(`${API}/groups/${groupId}`, { headers });
