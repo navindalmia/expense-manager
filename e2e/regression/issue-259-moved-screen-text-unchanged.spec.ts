@@ -56,3 +56,44 @@ test('should show the same login, home and add-expense text', async ({ page, req
     expect(res.ok(), 'cleanup delete-group API call should succeed').toBeTruthy();
   }
 });
+
+test('should show the same Settlement breakdown text', async ({ page, request }) => {
+  const loginRes = await request.post(`${API}/auth/login`, { data: { email: 'test@test.com', password: 'Test1234!' } });
+  expect(loginRes.ok()).toBeTruthy();
+  const session = (await loginRes.json()).data;
+  const headers = { Authorization: `Bearer ${session.token}` };
+  const me = session.user.id as number;
+  const categories = (await (await request.get(`${API}/categories`, { headers })).json()).data;
+  const groupRes = await request.post(`${API}/groups`, {
+    headers,
+    data: { name: `E2E Settlement ${Date.now()}`, currency: 'GBP' },
+  });
+  expect(groupRes.ok()).toBeTruthy();
+  const groupId = (await groupRes.json()).data.id as number;
+
+  try {
+    const expenseRes = await request.post(`${API}/expenses`, {
+      headers,
+      data: {
+        title: 'Lunch', amount: 10, groupId, paidById: me,
+        categoryId: categories[0].id, splitWithIds: [me], expenseDate: new Date().toISOString().slice(0, 10),
+      },
+    });
+    expect(expenseRes.ok()).toBeTruthy();
+
+    await page.goto('/');
+    await page.getByTestId('email-input').fill('test@test.com');
+    await page.getByTestId('password-input').fill('Test1234!');
+    await page.getByTestId('submit-button').click();
+    await page.getByTestId(`group-card-${groupId}`).click();
+    await page.getByTestId('summary-toggle').click();
+    await page.getByText('Tap to see settlement breakdown').click();
+
+    for (const text of ['Settlement Breakdown', 'Paid:', 'Owes in splits:']) {
+      await expect(page.getByText(text, { exact: true })).toBeVisible();
+    }
+  } finally {
+    const res = await request.delete(`${API}/groups/${groupId}`, { headers });
+    expect(res.ok(), 'cleanup delete-group API call should succeed').toBeTruthy();
+  }
+});
