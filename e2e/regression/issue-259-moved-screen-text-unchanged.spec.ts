@@ -43,7 +43,7 @@ test('should show the same login, home and add-expense text', async ({ page, req
     for (const text of ['When', 'Label (optional)', 'Theme (optional)', 'Split (Optional)']) {
       await expect(page.getByText(text, { exact: true })).toBeVisible();
     }
-    await expect(page.getByTestId('edit-expense-category-picker-button')).toContainText('Select category...');
+    await expect(page.getByTestId('edit-expense-label-picker-button')).toContainText('Select label...');
     await expect(page.getByTestId('edit-expense-save-button')).toHaveText('Save');
     await expect(page.getByTestId('edit-expense-cancel-button')).toHaveText('Cancel');
 
