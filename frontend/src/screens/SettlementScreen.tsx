@@ -1,6 +1,5 @@
 /**
  * Settlement Screen
- * 
  * Displays member-by-member settlement breakdown showing:
  * - How much each member paid
  * - How much each member owes
@@ -20,6 +19,8 @@ import { useAuth } from '../context/AuthContext';
 import type { Expense } from '../services/expenseService';
 import type { SettlementScreenProps } from '../types/navigation';
 import { logger } from '../utils/logger';
+import { getSettlementStrings } from '../i18n/settlementStrings';
+const text = getSettlementStrings();
 
 // Note (issue #46, 2026-09): this file used to have its own copy of
 // calculateUserExpenseShare here, with a docstring incorrectly claiming it
@@ -48,7 +49,6 @@ interface MemberSettlement {
   owesTo: Debt[]; // what this member owes to others
   isOwedBy: Debt[]; // what others owe to this member
 }
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -320,12 +320,12 @@ function SettlementScreenComponent({ navigation, route }: SettlementScreenProps)
         <Text style={styles.memberName}>{item.memberName}</Text>
 
         <View style={styles.memberRow}>
-          <Text style={styles.memberLabel}>Paid:</Text>
+          <Text style={styles.memberLabel}>{text.paid}</Text>
           <Text style={styles.memberAmount}>{currencyCode} {item.totalPaid.toFixed(2)}</Text>
         </View>
 
         <View style={styles.memberRow}>
-          <Text style={styles.memberLabel}>Owes in splits:</Text>
+          <Text style={styles.memberLabel}>{text.owesInSplits}</Text>
           <Text style={styles.memberAmount}>{currencyCode} {item.totalOwes.toFixed(2)}</Text>
         </View>
 
@@ -334,7 +334,7 @@ function SettlementScreenComponent({ navigation, route }: SettlementScreenProps)
           <View style={styles.debtSection}>
             {item.owesTo.length > 0 && (
               <>
-                <Text style={styles.debtSectionTitle}>Owes to:</Text>
+                <Text style={styles.debtSectionTitle}>{text.owesTo}</Text>
                 {item.owesTo.map((debt, idx) => (
                   <Text key={`owes-${idx}`} style={styles.debtItem}>
                     • {item.memberName} owes {debt.otherMemberName} {currencyCode} {debt.amount.toFixed(2)}
@@ -345,7 +345,7 @@ function SettlementScreenComponent({ navigation, route }: SettlementScreenProps)
             {item.isOwedBy.length > 0 && (
               <>
                 <Text style={[styles.debtSectionTitle, { marginTop: item.owesTo.length > 0 ? 8 : 0 }]}>
-                  Is owed by:
+                  {text.isOwedBy}
                 </Text>
                 {item.isOwedBy.map((debt, idx) => (
                   <Text key={`owed-${idx}`} style={styles.debtItem}>
@@ -376,14 +376,14 @@ function SettlementScreenComponent({ navigation, route }: SettlementScreenProps)
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Settlement Breakdown</Text>
+        <Text style={styles.headerTitle}>{text.heading}</Text>
         <Text style={styles.headerSubtitle}>{groupName}</Text>
       </View>
 
       {memberSettlements.length === 0 ? (
         <View style={styles.emptyContainer}>
-          <Text style={styles.emptyText}>No settlement data</Text>
-          <Text style={styles.emptySubtext}>No members to settle with</Text>
+          <Text style={styles.emptyText}>{text.empty}</Text>
+          <Text style={styles.emptySubtext}>{text.emptyHint}</Text>
         </View>
       ) : (
         <FlatList

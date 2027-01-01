@@ -15,6 +15,8 @@ import { logger } from '../utils/logger';
 import LoadingState from '../components/LoadingState';
 import ErrorState from '../components/ErrorState';
 import RenameModal from '../components/RenameModal';
+import { getManageListStrings } from '../i18n/manageListStrings';
+const text = getManageListStrings();
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5' },
@@ -77,7 +79,7 @@ export default function ManageLabelsScreen({ navigation }: ManageLabelsScreenPro
         await disableLabel(label.id);
         setActive(label.id, false);
       } catch (err) {
-        Alert.alert('Error', getErrorMessage(err));
+        Alert.alert(text.error, getErrorMessage(err));
         logger.error('Failed to disable label', err, { screen: 'ManageLabelsScreen', labelId: label.id });
       }
     },
@@ -90,7 +92,7 @@ export default function ManageLabelsScreen({ navigation }: ManageLabelsScreenPro
         await enableLabel(label.id);
         setActive(label.id, true);
       } catch (err) {
-        Alert.alert('Error', getErrorMessage(err));
+        Alert.alert(text.error, getErrorMessage(err));
         logger.error('Failed to enable label', err, { screen: 'ManageLabelsScreen', labelId: label.id });
       }
     },
@@ -123,7 +125,7 @@ export default function ManageLabelsScreen({ navigation }: ManageLabelsScreenPro
     <SafeAreaView style={styles.container}>
       {labels.length === 0 ? (
         <View style={styles.emptyState} testID="manage-labels-empty-state">
-          <Text style={styles.emptyText}>No labels yet. Labels are created from the expense-editing screen.</Text>
+          <Text style={styles.emptyText}>{text.noLabels}</Text>
         </View>
       ) : (
         <FlatList
@@ -136,7 +138,7 @@ export default function ManageLabelsScreen({ navigation }: ManageLabelsScreenPro
               <View>
                 <Text style={[styles.name, !item.isActive && styles.nameDisabled]}>{item.name}</Text>
                 {!item.isActive && (
-                  <Text style={styles.disabledTag} testID={`manage-labels-disabled-tag-${item.id}`}>Disabled</Text>
+                  <Text style={styles.disabledTag} testID={`manage-labels-disabled-tag-${item.id}`}>{text.disabled}</Text>
                 )}
                 <Text style={styles.total}>{item.total.toFixed(2)}</Text>
               </View>
@@ -146,7 +148,7 @@ export default function ManageLabelsScreen({ navigation }: ManageLabelsScreenPro
                   onPress={() => setEditingLabel(item)}
                   testID={`manage-labels-edit-${item.id}`}
                 >
-                  <Text style={styles.editButtonText}>Edit</Text>
+                  <Text style={styles.editButtonText}>{text.edit}</Text>
                 </TouchableOpacity>
                 {item.isActive ? (
                   <TouchableOpacity
@@ -154,7 +156,7 @@ export default function ManageLabelsScreen({ navigation }: ManageLabelsScreenPro
                     onPress={() => handleDisable(item)}
                     testID={`manage-labels-disable-${item.id}`}
                   >
-                    <Text style={styles.disableButtonText}>Disable</Text>
+                    <Text style={styles.disableButtonText}>{text.disable}</Text>
                   </TouchableOpacity>
                 ) : (
                   <TouchableOpacity
@@ -162,7 +164,7 @@ export default function ManageLabelsScreen({ navigation }: ManageLabelsScreenPro
                     onPress={() => handleEnable(item)}
                     testID={`manage-labels-enable-${item.id}`}
                   >
-                    <Text style={styles.enableButtonText}>Enable</Text>
+                    <Text style={styles.enableButtonText}>{text.enable}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -172,7 +174,7 @@ export default function ManageLabelsScreen({ navigation }: ManageLabelsScreenPro
       )}
       <RenameModal
         visible={editingLabel !== null}
-        title="Rename Label"
+        title={text.renameLabel}
         initialName={editingLabel?.name ?? ''}
         onSave={handleRenameSave}
         onCancel={() => setEditingLabel(null)}

@@ -26,6 +26,8 @@ import { KeyboardInsetView } from '../hooks/useKeyboardInset';
 import { useCreateItem } from '../hooks/useCreateItem';
 import CreateItemForm from './CreateItemForm';
 import TypeAheadOptions from './TypeAheadOptions';
+import { getCommonStrings } from '../i18n/commonStrings';
+const text = getCommonStrings();
 
 export interface TypeAheadItem {
   id: number;
@@ -103,7 +105,7 @@ export default function TypeAheadDropdown({
             <View style={styles.pickerHeader}>
               <Text style={styles.pickerTitle}>{title}</Text>
               <TouchableOpacity onPress={resetAndClose} testID={`${testIDPrefix}-modal-close-button`}>
-                <Text style={styles.doneText}>Done</Text>
+                <Text style={styles.doneText}>{text.done}</Text>
               </TouchableOpacity>
             </View>
 

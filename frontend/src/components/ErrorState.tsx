@@ -1,5 +1,7 @@
 import React, { memo } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
+import { getCommonStrings } from '../i18n/commonStrings';
+const text = getCommonStrings();
 
 interface ErrorStateProps {
   error: string;
@@ -45,11 +47,11 @@ function ErrorState({ error, onRetry }: ErrorStateProps) {
         onPress={onRetry}
         testID="retry-button"
         accessible={true}
-        accessibilityLabel="Retry loading expenses"
+        accessibilityLabel={text.retryExpensesA11y}
         accessibilityRole="button"
       >
         <Text style={{ color: '#fff', fontSize: 16, fontWeight: '600' }}>
-          Try Again
+          {text.tryAgain}
         </Text>
       </TouchableOpacity>
     </View>

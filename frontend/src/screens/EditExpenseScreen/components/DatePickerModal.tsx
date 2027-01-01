@@ -14,6 +14,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { logger } from '../../../utils/logger';
+import { getCommonStrings } from '../../../i18n/commonStrings';
+const text = getCommonStrings();
 
 interface DatePickerModalProps {
   visible: boolean;
@@ -307,9 +309,9 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
       <SafeAreaView style={styles.modalContainer}>
         <View style={styles.modalContent}>
           <View style={styles.header}>
-            <Text style={styles.title}>Select Date</Text>
+            <Text style={styles.title}>{text.selectDate}</Text>
             <TouchableOpacity onPress={onClose} style={styles.closeButton} testID="date-picker-close-button">
-              <Text style={styles.closeButtonText}>Done</Text>
+              <Text style={styles.closeButtonText}>{text.done}</Text>
             </TouchableOpacity>
           </View>
 

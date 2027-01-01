@@ -14,6 +14,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
 import { getCurrencies, type Currency } from '../services/currencyService';
 import { logger } from '../utils/logger';
+import { getCommonStrings } from '../i18n/commonStrings';
+const text = getCommonStrings();
 
 interface CurrencyPickerProps {
   value: string;
@@ -70,9 +72,9 @@ export default function CurrencyPicker({
   if (status === 'error') {
     return (
       <View style={styles.messageBox}>
-        <Text style={styles.message}>Could not load currencies.</Text>
+        <Text style={styles.message}>{text.currencyLoadFailed}</Text>
         <TouchableOpacity onPress={retry} testID={`${testIDPrefix}retry`} accessibilityRole="button">
-          <Text style={styles.retry}>Retry</Text>
+          <Text style={styles.retry}>{text.retry}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -81,7 +83,7 @@ export default function CurrencyPicker({
   if (currencies.length === 0) {
     return (
       <View style={styles.messageBox}>
-        <Text style={styles.message}>No currencies are available.</Text>
+        <Text style={styles.message}>{text.noCurrencies}</Text>
       </View>
     );
   }

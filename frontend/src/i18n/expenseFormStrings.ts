@@ -1,0 +1,58 @@
+/**
+ * Strings for the add / edit expense form.
+ * English only for now: the screen text was moved here unchanged.
+ */
+const en = {
+  success: 'Success',
+  error: 'Error',
+  validationError: 'Validation Error',
+  created: 'Expense created',
+  updated: 'Expense updated',
+  createFailed: 'Failed to create expense',
+  updateFailed: 'Failed to update expense',
+  deleteFailed: 'Failed to delete expense',
+  loading: 'Loading...',
+  goBack: 'Go Back',
+  whoPaid: 'Who Paid?',
+  done: 'Done',
+  paidBy: 'Paid By',
+  selectPayer: 'Select payer...',
+  title: 'Title',
+  titlePlaceholder: 'e.g., Dinner',
+  currency: 'Currency',
+  amount: 'Amount',
+  splitType: 'Split Type',
+  equal: 'Equal',
+  percentage: 'Percentage',
+  category: 'Category',
+  selectCategory: 'Select category...',
+  when: 'When',
+  labelOptional: 'Label (optional)',
+  selectLabel: 'Select label...',
+  themeOptional: 'Theme (optional)',
+  selectThemeField: 'Select theme...',
+  themePickerTitle: 'Select Theme',
+  noTheme: 'No theme',
+  searchThemes: 'Search themes...',
+  categoryPickerTitle: 'Select Category',
+  searchCategories: 'Search categories...',
+  labelPickerTitle: 'Select Label',
+  noLabel: 'No label',
+  searchLabels: 'Search labels...',
+  equalOption: 'Equal - Divide equally',
+  amountOption: "AMOUNT - Each person's share",
+  percentageOption: 'Percentage - By percentage',
+  splitOptional: 'Split (Optional)',
+  notesTitle: 'Additional Notes',
+  notesPlaceholder: 'Add details...',
+  deleteA11y: 'Delete expense',
+  deleting: 'Deleting...',
+  delete: 'Delete',
+  saving: 'Saving...',
+  save: 'Save',
+  cancel: 'Cancel',
+} as const;
+
+export function getExpenseFormStrings(): typeof en {
+  return en;
+}

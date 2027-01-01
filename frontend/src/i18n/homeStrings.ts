@@ -5,6 +5,7 @@
 const en = {
   appName: 'ExpenseShare',
   tagline: 'Track personal expenses or split Group ones!',
+  sectionTitle: 'Expense Groups',
   newGroup: '+ New',
   newGroupA11y: 'Create new group',
   groupMeta: (expenses: number, members: number): string => `${expenses} expenses • ${members} members`,
