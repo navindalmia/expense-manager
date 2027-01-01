@@ -38,9 +38,13 @@ function stripComments(src) {
   let out = '';
   let i = 0;
   const n = src.length;
+  // Set by an apostrophe in JSX text: the rest of that line is not code, so nothing on it starts a comment.
+  let proseLine = false;
   while (i < n) {
     const c = src[i];
     const d = src[i + 1];
+    if (c === '\n') proseLine = false;
+    else if ((c === '"' || c === "'") && !opensString(src, i)) proseLine = true;
     if (c === '/' && d !== '/' && d !== '*' && !closesJsxTag(src, i, out) && regexAllowed(out)) {
       // regex literal: copy verbatim so a `/*` inside it is not mistaken for a block comment
       let j = i + 1; let inClass = false;
@@ -51,9 +55,9 @@ function stripComments(src) {
         j++;
       }
       out += src.slice(i, j + 1); i = j + 1;
-    } else if (c === '/' && d === '/') {
+    } else if (c === '/' && d === '/' && !proseLine) {
       while (i < n && src[i] !== '\n') { out += ' '; i++; }
-    } else if (c === '/' && d === '*') {
+    } else if (c === '/' && d === '*' && !proseLine && startsBlockComment(src, i)) {
       out += '  '; i += 2;
       while (i < n && !(src[i] === '*' && src[i + 1] === '/')) { out += src[i] === '\n' ? '\n' : ' '; i++; }
       if (i < n) { out += '  '; i += 2; }
@@ -85,6 +89,11 @@ function opensString(src, i) {
     else if (src[j] === q) return true;
   }
   return false;
+}
+
+// When in doubt, do not strip: a glob such as `src/*.ts` in JSX text, or a `/*` that never closes, would hide the code below.
+function startsBlockComment(src, i) {
+  return !/[\w$]/.test(src[i - 1] || '') && src.indexOf('*/', i + 2) !== -1;
 }
 
 // A `/` starts a regex literal when the previous significant character cannot end an expression.

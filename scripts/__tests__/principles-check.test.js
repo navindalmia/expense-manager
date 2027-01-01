@@ -443,3 +443,11 @@ test('an apostrophe in JSX text does not shrink an oversized function', () => {
   const f = pc.scanFile('frontend/src/Huge.tsx', src, ctx);
   assert.equal(f.filter((x) => x.rule === 'P6-func-size').length, 1, JSON.stringify(f));
 });
+
+test('a slash-star in JSX text does not blank the code below it', () => {
+  for (const text of ["Don't edit src/*.ts", "Don't use a /* here", 'edit src/*.ts']) {
+    const src = `const a = <Text>${text}</Text>;\nconsole.log(1);\nconst b = 1; /* note */\n`;
+    assert.ok(rules('frontend/src/a.tsx', src).includes('P3-console'), text);
+  }
+  assert.deepEqual(rules('backend/src/a.ts', 'const a = 1; /* never closed\nconsole.log(1);\n'), ['P3-console']);
+});
