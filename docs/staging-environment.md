@@ -11,7 +11,7 @@ Everything in the repo is **inert** until you set the repo variable `STAGING_ENA
 - **`promotion-source` trust model:** it runs on `pull_request_target` from the base branch (PR code is never executed), rejects fork PRs, and `.github/` plus `scripts/promotion-source.js` are CODEOWNERS-protected (`@navindalmia`). For that to bind, **master's protection must require a PR with approval AND "Require review from Code Owners"**.
 - **`hotfix` label is a convention, not an enforced control.** Anyone with triage access can add it, and a workflow cannot tell who did. The real safeguard is the required owner approval on every PR into `master`. No actor check is attempted (simplest honest option).
 - **Render Blueprint:** if a Blueprint is connected to this repo with auto-sync, merging `render.yaml` WILL make Render try to create the staging service. Either leave the Blueprint unsynced, or create the service by hand first (step 6).
-- **Android versionCode:** `eas.json` `autoIncrement` is not used because it cannot write to the dynamic `app.config.js`; the staging variant derives an increasing `versionCode` instead (override with `STAGING_VERSION_CODE`).
+- **Android versionCode:** `eas.json` `autoIncrement` is not used because it cannot write to the dynamic `app.config.js`; both variants derive an increasing `versionCode` from the build time (override with `STAGING_VERSION_CODE` / `PRODUCTION_VERSION_CODE`).
 - **Placeholder guard:** the staging APK build and OTA jobs fail while `EXPO_PUBLIC_API_BASE_URL` still contains `REPLACE-` (`scripts/check-staging-config.js`).
 
 ## Flow
@@ -39,6 +39,15 @@ CI proves the API URL is in the published bundle, not that the app starts. Check
 1. Install the APK for that environment (staging and production are separate apps).
 2. Open it, close it fully, and reopen it twice, so the update downloads and then applies.
 3. Open **About** and confirm it shows the new update ID (compare with the "Publish EAS Update" log in the workflow run). "Embedded build" means the update did not apply.
+
+## Versioning and over-the-air updates
+
+- `version` in `frontend/app.config.js` (same value in `frontend/package.json`) is what users see on **About**. It comes from the running bundle, so it changes with an over-the-air (OTA) update.
+- `runtimeVersion` is `<major>.0.0`, so all 1.x releases reach every 1.x install over the air. **MINOR** (1.2.0): new feature, JavaScript only. **PATCH** (1.1.1): fix. **MAJOR** (2.0.0): any native change (new native library, permission, plugin, Expo SDK or React Native upgrade); it needs a new APK, and older installs stop receiving updates.
+- **About > Release** shows the publish or build date and short commit. Local runs show "Local build". **Build** (the APK's `versionCode`) is shown only while the app runs its built-in bundle.
+- CI (`version-guard.yml`, `scripts/version-guard.js`) fails a PR into `staging` or `master` that makes a native change without a MAJOR bump, and a PR into `master` that changes frontend app code without a higher version.
+- **The guard cannot see every native change.** It checks runtime dependencies in `package.json` (new ones, and minor/major changes of Expo and React Native packages), the resolved app config, and `frontend/android`, `ios`, `plugins` and Google service files. It does not see native changes in lock-file-only or patch updates, `eas.json` build settings, or icon and splash images (those need a new APK to appear but do not break updates). A reviewer still has to judge. A new JavaScript-only dependency is flagged until it is added to `JS_ONLY` in the script.
+- The staging pipeline still starts an APK build whenever `app.config.js`, `eas.json` or `package*.json` change, including for a version bump alone.
 
 ## Migrations and backups
 

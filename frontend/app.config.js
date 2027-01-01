@@ -12,16 +12,19 @@
 // (src/__tests__/config/app.production.fixture.json). If you intentionally
 // change the production config below, update that fixture in the same commit.
 //
-// Staging versionCode: eas.json `autoIncrement` cannot write to a dynamic
-// config with appVersionSource "local", so the staging variant derives a
-// monotonically increasing versionCode (minutes since epoch, or the
-// STAGING_VERSION_CODE env override) so each staging APK installs over the last.
+// versionCode: eas.json `autoIncrement` cannot write to a dynamic config with
+// appVersionSource "local", so both variants derive a monotonically increasing
+// versionCode (minutes since epoch) so each APK installs over the last.
+// STAGING_VERSION_CODE / PRODUCTION_VERSION_CODE override it.
+//
+// runtimeVersion is "<major>.0.0": over-the-air updates reach every install of
+// the same major. Bump the major for any native change (docs/staging-environment.md).
 'use strict';
 
 const baseConfig = {
   "name": "expense-manager",
   "slug": "expense-manager",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "orientation": "portrait",
   "icon": "./assets/icon.png",
   "userInterfaceStyle": "light",
@@ -53,9 +56,6 @@ const baseConfig = {
     }
   },
   "owner": "navindalmia",
-  "runtimeVersion": {
-    "policy": "appVersion"
-  },
   "updates": {
     "url": "https://u.expo.dev/63b2fcf6-3023-4438-ae0c-1cae0a79d675"
   }
@@ -67,22 +67,45 @@ const STAGING_OVERRIDES = {
   androidPackage: 'com.navindalmia.expensemanager.staging',
 };
 
-function stagingVersionCode(env, now) {
-  const override = Number(env.STAGING_VERSION_CODE);
+function runtimeVersionFor(version) {
+  return `${version.split('.')[0]}.0.0`;
+}
+
+function versionCodeFor(rawOverride, now) {
+  const override = Number(rawOverride);
   return Number.isInteger(override) && override > 0 ? override : Math.floor(now / 60000);
 }
 
+// Date and short commit shown on the About screen. RELEASE_* come from the shared
+// publish workflow; EAS_BUILD_GIT_COMMIT_HASH is set on EAS builders. Absent locally.
+function releaseInfo(env, now) {
+  const commit = env.RELEASE_COMMIT || env.EAS_BUILD_GIT_COMMIT_HASH || '';
+  if (!/^[0-9a-f]{7,40}$/i.test(commit)) return null;
+  return { commit: commit.slice(0, 7), date: env.RELEASE_DATE || new Date(now).toISOString().slice(0, 10) };
+}
+
 function buildConfig(env = process.env, now = Date.now()) {
+  const release = releaseInfo(env, now);
+  const common = {
+    ...baseConfig,
+    runtimeVersion: runtimeVersionFor(baseConfig.version),
+    extra: release ? { ...baseConfig.extra, release } : baseConfig.extra,
+  };
   if (env.APP_VARIANT !== 'staging') {
-    return { expo: baseConfig };
+    return {
+      expo: {
+        ...common,
+        android: { ...common.android, versionCode: versionCodeFor(env.PRODUCTION_VERSION_CODE, now) },
+      },
+    };
   }
   return {
     expo: {
-      ...baseConfig,
+      ...common,
       name: STAGING_OVERRIDES.name,
       scheme: STAGING_OVERRIDES.scheme,
       icon: './assets/icon-staging.png',
-      extra: { ...baseConfig.extra, appVariant: 'staging' },
+      extra: { ...common.extra, appVariant: 'staging' },
       // Staging testers install by link and want a new OTA update on the SAME launch: wait up to
       // 5s for it at startup instead of the default (apply on the launch after next). Staging only;
       // production keeps the default so a slow network never delays the live app's start.
@@ -95,7 +118,7 @@ function buildConfig(env = process.env, now = Date.now()) {
           backgroundColor: '#F57C00',
         },
         package: STAGING_OVERRIDES.androidPackage,
-        versionCode: stagingVersionCode(env, now),
+        versionCode: versionCodeFor(env.STAGING_VERSION_CODE, now),
       },
     },
   };
@@ -104,3 +127,4 @@ function buildConfig(env = process.env, now = Date.now()) {
 // Expo calls the exported function with { config }; we ignore it and return the full config.
 module.exports = () => buildConfig(process.env);
 module.exports.buildConfig = buildConfig;
+module.exports.runtimeVersionFor = runtimeVersionFor;

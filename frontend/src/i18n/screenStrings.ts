@@ -6,6 +6,8 @@ export interface ScreenStrings {
   menu: string;
   build: string;
   update: string;
+  release: string;
+  localBuild: string;
   deleteGroup: string;
   deleteConfirm: string;
   deleteCreatorOnlyHint: string;
@@ -16,6 +18,8 @@ const en: ScreenStrings = {
   menu: 'Menu',
   build: 'Build',
   update: 'Update',
+  release: 'Release',
+  localBuild: 'Local build',
   deleteGroup: 'Delete Group',
   deleteConfirm: 'Delete',
   deleteCreatorOnlyHint: 'Only the group creator can delete this group.',

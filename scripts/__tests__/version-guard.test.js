@@ -1,0 +1,108 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync, spawnSync } = require('node:child_process');
+const guard = require('../version-guard');
+
+const SCRIPT = path.join(__dirname, '..', 'version-guard.js');
+const APP_CONFIG = fs.readFileSync(path.join(__dirname, '..', '..', 'frontend', 'app.config.js'), 'utf8');
+const PKG = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'frontend', 'package.json'), 'utf8'));
+
+const input = (over) => ({
+  baseBranch: 'staging', files: ['frontend/src/a.ts'], baseVersion: '1.1.0', headVersion: '1.1.0',
+  headPackageVersion: over.headVersion ?? '1.1.0', nativeReasons: [], appCodeChanged: true, ...over,
+});
+const ok = (over) => guard.evaluate(input(over)).ok;
+
+test('a native change needs a MAJOR bump', () => {
+  const nativeReasons = ['new dependency expo-camera'];
+  assert.equal(ok({ nativeReasons }), false);
+  assert.equal(ok({ nativeReasons, headVersion: '1.2.0' }), false);
+  assert.equal(ok({ nativeReasons, headVersion: '2.0.0' }), true);
+  assert.equal(ok({ nativeReasons, baseBranch: 'master', headVersion: '1.9.0' }), false);
+});
+
+test('app code into master needs a higher version; into staging it does not', () => {
+  assert.equal(ok({ baseBranch: 'master' }), false);
+  assert.equal(ok({ baseBranch: 'master', headVersion: '1.0.9' }), false);
+  assert.equal(ok({ baseBranch: 'master', headVersion: '1.1.1' }), true);
+  assert.equal(ok({ baseBranch: 'master', appCodeChanged: false }), true);
+  assert.equal(ok({}), true);
+});
+
+test('a malformed version or an out-of-sync package.json is blocked; non-frontend PRs are not checked', () => {
+  assert.equal(ok({ headVersion: '1.2' }), false);
+  assert.equal(ok({ headVersion: '1.2.0', headPackageVersion: '1.1.0' }), false);
+  assert.equal(ok({ files: ['backend/src/a.ts'], headVersion: 'x' }), true);
+});
+
+test('dependencies: new ones count unless known JS-only; native ones count on minor or major changes', () => {
+  const base = { dependencies: { expo: '~54.0.1', 'react-native': '0.81.5', axios: '^1.0.0' } };
+  const changes = (dependencies) => guard.nativeDependencyChanges(base, { dependencies });
+  assert.deepEqual(changes({ ...base.dependencies, expo: '~54.0.9', axios: '^2.0.0' }), []);
+  assert.deepEqual(changes({ expo: '~54.0.1' }), []);
+  assert.equal(changes({ ...base.dependencies, 'expo-camera': '~1.0.0' }).length, 1);
+  assert.equal(changes({ ...base.dependencies, 'lottie-thing': '^1.0.0' }).length, 1);
+  assert.equal(changes({ ...base.dependencies, expo: '~55.0.0' }).length, 1);
+  assert.equal(changes({ ...base.dependencies, 'react-native': '0.82.0' }).length, 1);
+});
+
+test('app config: permissions and plugins count; version fields do not', () => {
+  const expo = { version: '1.0.0', runtimeVersion: '1.0.0', android: { package: 'a', versionCode: 1 }, extra: {} };
+  const changes = (head) => guard.nativeConfigChanges({ production: expo }, { production: head });
+  assert.deepEqual(changes({ ...expo, version: '1.5.0', android: { package: 'a', versionCode: 9 }, extra: { r: 1 } }), []);
+  assert.equal(changes({ ...expo, android: { package: 'a', permissions: ['CAMERA'] } }).length, 1);
+  assert.equal(changes({ ...expo, plugins: ['expo-camera'] }).length, 1);
+});
+
+test('test files and docs are not app code; a dependency change is', () => {
+  assert.equal(guard.touchesAppCode(['frontend/src/__tests__/a.test.ts', 'frontend/src/tests/setup.tsx', 'docs/x.md']), false);
+  assert.equal(guard.touchesAppCode(['frontend/App.tsx']), true);
+  const pkg = (v) => ({ dependencies: { axios: v } });
+  assert.equal(guard.touchesAppCode(['frontend/package.json'], pkg('1'), pkg('2')), true);
+  assert.equal(guard.touchesAppCode(['frontend/package.json'], pkg('1'), pkg('1')), false);
+});
+
+test('the build-file list matches eas-staging.yml detect-native-changes', () => {
+  const workflow = fs.readFileSync(path.join(__dirname, '..', '..', '.github', 'workflows', 'eas-staging.yml'), 'utf8');
+  assert.ok(workflow.includes(`grep -Eq '${guard.BUILD_FILES_RE.source.replace(/\\\//g, '/')}'`));
+});
+
+test('CI runs the guard on PRs into staging and master', () => {
+  const workflow = fs.readFileSync(path.join(__dirname, '..', '..', '.github', 'workflows', 'version-guard.yml'), 'utf8');
+  assert.match(workflow, /branches: \[staging, master\]/);
+  assert.match(workflow, /node scripts\/version-guard\.js "origin\/\$BASE_REF" "\$BASE_REF"/);
+});
+
+test('end to end on a git repo: a bump passes, a permission without MAJOR fails', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'version-guard-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+  const git = (...args) => execFileSync('git', args, { cwd: dir, env, stdio: 'pipe' });
+  const commit = (version, config = (s) => s) => {
+    const current = /"version": "([^"]+)"/.exec(APP_CONFIG)[1];
+    fs.writeFileSync(path.join(dir, 'frontend/app.config.js'), config(APP_CONFIG.replace(`"version": "${current}"`, `"version": "${version}"`)));
+    fs.writeFileSync(path.join(dir, 'frontend/package.json'), JSON.stringify({ ...PKG, version }));
+    git('add', '-A');
+    git('-c', 'user.email=t@example.com', '-c', 'user.name=t', 'commit', '-qm', version, '--allow-empty');
+  };
+  const run = () => spawnSync(process.execPath, [SCRIPT, 'base', 'master'], { cwd: dir, env, encoding: 'utf8' });
+
+  fs.mkdirSync(path.join(dir, 'frontend'));
+  git('init', '-q');
+  commit('1.1.0');
+  git('branch', 'base');
+  commit('1.2.0');
+  assert.equal(run().status, 0, run().stdout + run().stderr);
+
+  const addPermission = (s) => s.replace('"edgeToEdgeEnabled": true,', '"edgeToEdgeEnabled": true,\n    "permissions": ["CAMERA"],');
+  commit('1.3.0', addPermission);
+  assert.equal(run().status, 1);
+  assert.match(run().stdout, /app config "android" changed/);
+  commit('2.0.0', addPermission);
+  assert.equal(run().status, 0, run().stdout);
+});

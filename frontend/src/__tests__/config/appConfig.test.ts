@@ -4,9 +4,13 @@ import fs from 'fs';
 import path from 'path';
 
 const require = createRequire(import.meta.url);
-const { buildConfig } = require('../../../app.config.js') as {
+const { buildConfig, runtimeVersionFor } = require('../../../app.config.js') as {
+  runtimeVersionFor: (version: string) => string;
   buildConfig: (env: Record<string, string | undefined>, now?: number) => { expo: Record<string, any> };
 };
+
+// The fixture's versionCode is the one derived from this instant.
+const FIXED_NOW = 29800000 * 60000;
 
 const productionFixture = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'app.production.fixture.json'), 'utf8'),
@@ -14,11 +18,11 @@ const productionFixture = JSON.parse(
 
 describe('app.config.js', () => {
   it('should resolve to the former app.json when APP_VARIANT is unset', () => {
-    expect(buildConfig({})).toEqual(productionFixture);
+    expect(buildConfig({}, FIXED_NOW)).toEqual(productionFixture);
   });
 
   it('should resolve to the former app.json when APP_VARIANT is production', () => {
-    expect(buildConfig({ APP_VARIANT: 'production' })).toEqual(productionFixture);
+    expect(buildConfig({ APP_VARIANT: 'production' }, FIXED_NOW)).toEqual(productionFixture);
   });
 
   it('should use a separate package, scheme and name for the staging variant', () => {
@@ -47,9 +51,16 @@ describe('staging versionCode', () => {
     expect(b).toBeGreaterThan(a);
   });
 
-  it('should honour STAGING_VERSION_CODE and never set versionCode in production', () => {
+  it('should honour STAGING_VERSION_CODE and keep it out of production', () => {
     expect(buildConfig({ APP_VARIANT: 'staging', STAGING_VERSION_CODE: '42' }).expo.android.versionCode).toBe(42);
-    expect(buildConfig({}).expo.android.versionCode).toBeUndefined();
+    expect(buildConfig({ STAGING_VERSION_CODE: '42' }, FIXED_NOW).expo.android.versionCode).toBe(29800000);
+  });
+
+  it('should derive an increasing production versionCode above the installed 1', () => {
+    const a = buildConfig({}, FIXED_NOW).expo.android.versionCode;
+    expect(a).toBeGreaterThan(1);
+    expect(buildConfig({}, FIXED_NOW + 60000).expo.android.versionCode).toBe(a + 1);
+    expect(buildConfig({ PRODUCTION_VERSION_CODE: '7' }).expo.android.versionCode).toBe(7);
   });
 });
 
@@ -121,5 +132,46 @@ describe('staging OTA update behaviour', () => {
     expect(staging.fallbackToCacheTimeout).toBe(5000);
     expect(staging.url).toBe(buildConfig({}).expo.updates.url);
     expect(buildConfig({}).expo.updates.fallbackToCacheTimeout).toBeUndefined();
+  });
+});
+
+describe('runtimeVersion', () => {
+  it.each([[{}], [{ APP_VARIANT: 'staging' }]])('should stay exactly 1.0.0 for major 1 (%j)', (env) => {
+    const { expo } = buildConfig(env);
+    expect(expo.version).toBe('1.1.0');
+    expect(expo.runtimeVersion).toBe('1.0.0');
+  });
+
+  it('should follow the major only', () => {
+    expect(runtimeVersionFor('1.9.3')).toBe('1.0.0');
+    expect(runtimeVersionFor('2.4.1')).toBe('2.0.0');
+    expect(runtimeVersionFor('10.0.0')).toBe('10.0.0');
+  });
+
+  it('should keep package.json on the same version', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../package.json'), 'utf8')) as { version: string };
+    expect(pkg.version).toBe(buildConfig({}).expo.version);
+  });
+});
+
+describe('release label', () => {
+  const COMMIT = '0123456789abcdef0123456789abcdef01234567';
+
+  it('should bake the short commit and the given date into extra.release', () => {
+    for (const variant of [undefined, 'staging']) {
+      const { expo } = buildConfig({ APP_VARIANT: variant, RELEASE_COMMIT: COMMIT, RELEASE_DATE: '2026-12-31' });
+      expect(expo.extra.release).toEqual({ commit: '0123456', date: '2026-12-31' });
+      expect(expo.extra.eas).toBeDefined();
+    }
+  });
+
+  it('should use the EAS builder commit and the build date', () => {
+    const { expo } = buildConfig({ EAS_BUILD_GIT_COMMIT_HASH: COMMIT }, Date.UTC(2027, 0, 2));
+    expect(expo.extra.release).toEqual({ commit: '0123456', date: '2027-01-02' });
+  });
+
+  it('should omit the label without a usable commit', () => {
+    expect(buildConfig({}).expo.extra.release).toBeUndefined();
+    expect(buildConfig({ RELEASE_COMMIT: 'not-a-sha' }).expo.extra.release).toBeUndefined();
   });
 });

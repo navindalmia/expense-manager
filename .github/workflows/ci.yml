@@ -365,6 +365,9 @@ jobs:
   e2e-mobile-build:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      # Fixed so the About screen's Build row does not change between runs.
+      PRODUCTION_VERSION_CODE: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -462,6 +465,8 @@ jobs:
           --health-retries 5
     env:
       MAESTRO_SHARD: ${{ matrix.shard }}
+      # Fixed so the About screen's Build row does not change between runs.
+      PRODUCTION_VERSION_CODE: "1"
       MAESTRO_SHARD_COUNT: ${{ needs.e2e-mobile-plan.outputs.count }}
       # The app's real backend, not the mocked/skipped one - Maestro flows
       # past the login screen make real network calls (10.0.2.2:4000 is the

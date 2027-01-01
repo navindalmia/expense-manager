@@ -14,7 +14,7 @@ import AboutScreen from '../AboutScreen';
 
 const base: AboutInfo = {
   appName: 'expense-manager', version: '1.0.0', buildNumber: null, environment: 'production',
-  updateId: null, updateCreatedAt: null, isEmbedded: true,
+  release: null, updateId: null, updateCreatedAt: null, isEmbedded: true,
 };
 const text = (c: HTMLElement, id: string): string | null =>
   c.querySelector(`[testid="${id}"]`)?.textContent ?? null;
@@ -35,6 +35,20 @@ describe('AboutScreen', () => {
     const { container } = render(<AboutScreen />);
     expect(text(container, 'about-environment')).toBe('Environment: Staging');
     expect(text(container, 'about-build')).toBe('77');
+  });
+
+  it('should show the baked-in release date and commit in production and staging', () => {
+    for (const environment of ['production', 'staging'] as const) {
+      mockInfo.value = { ...base, environment, release: { date: '2026-12-31', commit: '0123456' } };
+      const { container, unmount } = render(<AboutScreen />);
+      expect(text(container, 'about-release')).toBe('2026-12-31 (0123456)');
+      unmount();
+    }
+  });
+
+  it('should fall back to Local build without release info', () => {
+    mockInfo.value = base;
+    expect(text(render(<AboutScreen />).container, 'about-release')).toBe('Local build');
   });
 
   it('should render OTA update id and date', () => {
