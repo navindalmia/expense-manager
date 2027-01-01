@@ -26,6 +26,8 @@ import { getErrorMessage } from '../utils/errorHandler';
 import { resendVerificationEmail } from '../services/emailVerificationService';
 import StagingBanner from '../components/StagingBanner';
 import KeyboardAwareScroll from '../components/KeyboardAwareScroll';
+import { getLoginStrings } from '../i18n/loginStrings';
+const text = getLoginStrings();
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
 
@@ -162,39 +164,33 @@ export default function LoginScreen({ navigation }: Props) {
    */
   const validateForm = useCallback((): boolean => {
     if (!email.trim()) {
-      Alert.alert('Validation', 'Email is required');
+      Alert.alert(text.validation, text.emailRequired);
       return false;
     }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      Alert.alert('Validation', 'Please enter a valid email');
+      Alert.alert(text.validation, text.emailInvalid);
       return false;
     }
 
     if (!password.trim()) {
-      Alert.alert('Validation', 'Password is required');
+      Alert.alert(text.validation, text.passwordRequired);
       return false;
     }
 
     if (isSignupMode) {
       if (!name.trim()) {
-        Alert.alert('Validation', 'Name is required');
+        Alert.alert(text.validation, text.nameRequired);
         return false;
       }
 
       if (password.length < 8) {
-        Alert.alert(
-          'Validation',
-          'Password must be at least 8 characters'
-        );
+        Alert.alert(text.validation, text.passwordTooShort);
         return false;
       }
 
       if (!/[A-Z]/.test(password)) {
-        Alert.alert(
-          'Validation',
-          'Password must contain uppercase letter'
-        );
+        Alert.alert(text.validation, text.passwordNeedsUppercase);
         return false;
       }
 
@@ -207,15 +203,12 @@ export default function LoginScreen({ navigation }: Props) {
       // }
 
       if (!/[0-9]/.test(password)) {
-        Alert.alert('Validation', 'Password must contain a number');
+        Alert.alert(text.validation, text.passwordNeedsNumber);
         return false;
       }
 
       if (!/[!@#$%^&*]/.test(password)) {
-        Alert.alert(
-          'Validation',
-          'Password must contain special character (!@#$%^&*)'
-        );
+        Alert.alert(text.validation, text.passwordNeedsSpecial);
         return false;
       }
     }
@@ -278,12 +271,12 @@ export default function LoginScreen({ navigation }: Props) {
    */
   const handleResendVerification = useCallback(async () => {
     if (!email.trim()) {
-      Alert.alert('Error', 'Email is required');
+      Alert.alert(text.error, text.emailRequired);
       return;
     }
 
     if (!password.trim()) {
-      Alert.alert('Error', 'Password is required');
+      Alert.alert(text.error, text.passwordRequired);
       return;
     }
 
@@ -322,9 +315,9 @@ export default function LoginScreen({ navigation }: Props) {
     <KeyboardAwareScroll avoiderStyle={styles.container} header={<StagingBanner padTop />} style={styles.container} contentContainerStyle={styles.content}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.title}>Expense Manager</Text>
+        <Text style={styles.title}>{text.appTitle}</Text>
         <Text style={styles.subtitle}>
-          {isSignupMode ? 'Create Account' : 'Welcome Back'}
+          {isSignupMode ? text.createAccount : text.welcomeBack}
         </Text>
       </View>
 
@@ -358,14 +351,14 @@ export default function LoginScreen({ navigation }: Props) {
         {/* Name input (Signup only) */}
         {isSignupMode && (
           <View style={[styles.inputContainer, styles.nameInput]}>
-            <Text style={styles.label}>Full Name</Text>
+            <Text style={styles.label}>{text.fullName}</Text>
             <TextInput
               testID="name-input"
               style={[
                 styles.input,
                 focusedField === 'name' && styles.inputFocused,
               ]}
-              placeholder="John Doe"
+              placeholder={text.namePlaceholder}
               placeholderTextColor="#999"
               value={name}
               onChangeText={setName}
@@ -378,14 +371,14 @@ export default function LoginScreen({ navigation }: Props) {
 
         {/* Email input */}
         <View style={styles.inputContainer}>
-          <Text style={styles.label}>Email</Text>
+          <Text style={styles.label}>{text.email}</Text>
           <TextInput
             testID="email-input"
             style={[
               styles.input,
               focusedField === 'email' && styles.inputFocused,
             ]}
-            placeholder="john@example.com"
+            placeholder={text.emailPlaceholder}
             placeholderTextColor="#999"
             value={email}
             onChangeText={setEmail}
@@ -399,7 +392,7 @@ export default function LoginScreen({ navigation }: Props) {
 
         {/* Password input */}
         <View style={styles.inputContainer}>
-          <Text style={styles.label}>Password</Text>
+          <Text style={styles.label}>{text.password}</Text>
           <TextInput
             testID="password-input"
             style={[
@@ -428,7 +421,7 @@ export default function LoginScreen({ navigation }: Props) {
             <ActivityIndicator color="#fff" />
           ) : (
             <Text style={styles.buttonText}>
-              {isSignupMode ? 'Create Account' : 'Login'}
+              {isSignupMode ? text.createAccount : text.login}
             </Text>
           )}
         </TouchableOpacity>
@@ -437,7 +430,7 @@ export default function LoginScreen({ navigation }: Props) {
       {/* Toggle signup/login */}
       <View style={styles.toggleContainer}>
         <Text style={styles.toggleText}>
-          {isSignupMode ? 'Already have account?' : "Don't have account?"}
+          {isSignupMode ? text.haveAccount : text.noAccount}
         </Text>
         <TouchableOpacity
           onPress={() => {
@@ -450,7 +443,7 @@ export default function LoginScreen({ navigation }: Props) {
           disabled={isLoading}
         >
           <Text style={styles.toggleLink}>
-            {isSignupMode ? 'Login' : 'Signup'}
+            {isSignupMode ? text.login : text.signup}
           </Text>
         </TouchableOpacity>
       </View>

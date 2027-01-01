@@ -23,7 +23,7 @@ interface FormState {
 
 interface UseExpenseFormReturn {
   formState: FormState;
-  updateField: (field: keyof Omit<FormState, 'errors'>, value: any) => void;
+  updateField: (field: keyof Omit<FormState, 'errors'>, value: FormState[keyof Omit<FormState, 'errors'>]) => void;
   setError: (field: string, message: string) => void;
   clearErrors: () => void;
   prefillFromExpense: (expense: Expense) => void;
@@ -59,7 +59,7 @@ export function useExpenseForm(initialExpense?: Expense | null): UseExpenseFormR
   });
 
   const updateField = useCallback(
-    (field: keyof Omit<FormState, 'errors'>, value: any) => {
+    (field: keyof Omit<FormState, 'errors'>, value: FormState[keyof Omit<FormState, 'errors'>]) => {
       setFormState(prev => ({
         ...prev,
         [field]: value,

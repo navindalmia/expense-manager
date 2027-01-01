@@ -244,11 +244,11 @@ export async function getUserGroups(userId: number) {
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       logger.error('Database error fetching groups', error, { userId });
-      throw new AppError('Failed to fetch groups', 500, 'DB_ERROR');
+      throw new AppError('GROUP.FETCH_ERROR', 500, 'DB_ERROR');
     }
     if (error instanceof AppError) throw error;
     logger.error('Unexpected error fetching groups', error, { userId });
-    throw new AppError('Failed to fetch groups', 500, 'UNKNOWN_ERROR');
+    throw new AppError('GROUP.FETCH_ERROR', 500, 'UNKNOWN_ERROR');
   }
 }
 
@@ -295,7 +295,7 @@ export async function getGroupById(groupId: number, userId: number) {
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       logger.error('Database error fetching group', error, { groupId, userId });
-      throw new AppError('Group not found', 404, 'GROUP_NOT_FOUND');
+      throw new AppError('GROUP.LOOKUP_NOT_FOUND', 404, 'GROUP_NOT_FOUND');
     }
     if (error instanceof AppError) throw error;
     logger.error('Unexpected error fetching group', error, { groupId, userId });
@@ -361,7 +361,7 @@ export async function addMemberByEmail(
     const isMember = group.members?.some((m) => m.id === user.id);
     if (isMember) {
       throw new AppError(
-        'User is already a member of this group',
+        'GROUP.ALREADY_MEMBER',
         400,
         'ALREADY_MEMBER',
         { userId: user.id, groupId }
@@ -466,7 +466,7 @@ export async function addMemberToGroup(
     const isMember = group.members?.some((m) => m.id === user.id);
     if (isMember) {
       throw new AppError(
-        'User is already a member of this group',
+        'GROUP.ALREADY_MEMBER',
         400,
         'ALREADY_MEMBER',
         { userId: user.id, groupId }
@@ -496,12 +496,12 @@ export async function addMemberToGroup(
       });
 
       return { ...updated, addedMember: user };
-    } catch (error: any) {
+    } catch (error) {
       // Handle unique constraint if this somehow wasn't caught by earlier check
       // (defensive programming for race conditions)
-      if (error.code === 'P2025') {
+      if ((error as { code?: unknown }).code === 'P2025') {
         throw new AppError(
-          'User is already a member of this group',
+          'GROUP.ALREADY_MEMBER',
           400,
           'ALREADY_MEMBER',
           { userId: user.id, groupId }
@@ -664,7 +664,7 @@ export async function updateGroup(
     // Only creator can edit group
     if (group.createdById !== requestorId) {
       throw new AppError(
-        'Unauthorized: Only group creator can edit group',
+        'GROUP.EDIT_UNAUTHORIZED',
         403,
         'GROUP_UNAUTHORIZED',
         { groupId, requestorId }
@@ -673,19 +673,19 @@ export async function updateGroup(
 
     // Validate update data
     if (data.name !== undefined && data.name.trim().length === 0) {
-      throw new AppError('Group name cannot be empty', 400, 'INVALID_NAME');
+      throw new AppError('GROUP.NAME_EMPTY', 400, 'INVALID_NAME');
     }
 
     if (data.name && data.name.length > 100) {
-      throw new AppError('Group name must be less than 100 characters', 400, 'NAME_TOO_LONG');
+      throw new AppError('GROUP.NAME_LENGTH', 400, 'NAME_TOO_LONG');
     }
 
     if (data.description && data.description.length > 500) {
-      throw new AppError('Description must be less than 500 characters', 400, 'DESCRIPTION_TOO_LONG');
+      throw new AppError('GROUP.DESCRIPTION_LENGTH', 400, 'DESCRIPTION_TOO_LONG');
     }
 
     // Build update object only with provided fields
-    const updateData: any = {};
+    const updateData: Prisma.GroupUncheckedUpdateInput = {};
 
     if (data.name !== undefined && data.name !== null) {
       updateData.name = data.name.trim();
@@ -715,7 +715,7 @@ export async function updateGroup(
 
     // If no fields to update, fetch and return group with all relationships
     if (Object.keys(updateData).length === 0) {
-      return await prisma.group.findUnique({
+      return (await prisma.group.findUnique({
         where: { id: groupId },
         include: {
           currency: {
@@ -737,7 +737,7 @@ export async function updateGroup(
             },
           },
         },
-      }) as any;
+      }))!; // the group was loaded and checked above
     }
 
     const updated = await prisma.group.update({
@@ -836,13 +836,13 @@ export async function getGroupStats(groupId: number, userId: number) {
     });
 
     const totalAmount = expenses.reduce(
-      (sum: number, exp: any) => sum + exp.amount,
+      (sum, exp) => sum + exp.amount,
       0
     );
 
     // Group by payer
     const byPayer: Record<number, { name: string; amount: number }> = {};
-    expenses.forEach((exp: any) => {
+    expenses.forEach((exp) => {
       if (!byPayer[exp.paidById]) {
         byPayer[exp.paidById] = { name: exp.paidBy.name, amount: 0 };
       }
@@ -859,6 +859,6 @@ export async function getGroupStats(groupId: number, userId: number) {
     if (error instanceof AppError) {
       throw error;
     }
-    throw new Error('Failed to fetch group statistics');
+    throw new AppError('GENERAL.INTERNAL_SERVER_ERROR', 500, 'INTERNAL_SERVER_ERROR');
   }
 }

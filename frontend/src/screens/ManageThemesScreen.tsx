@@ -16,6 +16,8 @@ import { logger } from '../utils/logger';
 import LoadingState from '../components/LoadingState';
 import ErrorState from '../components/ErrorState';
 import RenameModal from '../components/RenameModal';
+import { getManageListStrings } from '../i18n/manageListStrings';
+const text = getManageListStrings();
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5' },
@@ -83,7 +85,7 @@ export default function ManageThemesScreen(_props: ManageThemesScreenProps) {
         await disableTheme(theme.id);
         setActive(theme.id, false);
       } catch (err) {
-        Alert.alert('Error', getErrorMessage(err));
+        Alert.alert(text.error, getErrorMessage(err));
         logger.error('Failed to disable theme', err, { screen: 'ManageThemesScreen', themeId: theme.id });
       }
     },
@@ -96,7 +98,7 @@ export default function ManageThemesScreen(_props: ManageThemesScreenProps) {
         await enableTheme(theme.id);
         setActive(theme.id, true);
       } catch (err) {
-        Alert.alert('Error', getErrorMessage(err));
+        Alert.alert(text.error, getErrorMessage(err));
         logger.error('Failed to enable theme', err, { screen: 'ManageThemesScreen', themeId: theme.id });
       }
     },
@@ -127,7 +129,7 @@ export default function ManageThemesScreen(_props: ManageThemesScreenProps) {
     <SafeAreaView style={styles.container}>
       {themes.length === 0 ? (
         <View style={styles.emptyState} testID="manage-themes-empty-state">
-          <Text style={styles.emptyText}>No themes yet. Themes are created from the group or expense screen.</Text>
+          <Text style={styles.emptyText}>{text.noThemes}</Text>
         </View>
       ) : (
         <FlatList
@@ -140,7 +142,7 @@ export default function ManageThemesScreen(_props: ManageThemesScreenProps) {
               <View>
                 <Text style={[styles.name, !item.isActive && styles.nameDisabled]}>{item.name}</Text>
                 {!item.isActive && (
-                  <Text style={styles.disabledTag} testID={`manage-themes-disabled-tag-${item.id}`}>Disabled</Text>
+                  <Text style={styles.disabledTag} testID={`manage-themes-disabled-tag-${item.id}`}>{text.disabled}</Text>
                 )}
                 <Text style={styles.usage}>{describeUsage(item)}</Text>
               </View>
@@ -152,7 +154,7 @@ export default function ManageThemesScreen(_props: ManageThemesScreenProps) {
                     onPress={() => setEditingTheme(item)}
                     testID={`manage-themes-edit-${item.id}`}
                   >
-                    <Text style={styles.editButtonText}>Edit</Text>
+                    <Text style={styles.editButtonText}>{text.edit}</Text>
                   </TouchableOpacity>
                   {item.isActive ? (
                     <TouchableOpacity
@@ -160,7 +162,7 @@ export default function ManageThemesScreen(_props: ManageThemesScreenProps) {
                       onPress={() => handleDisable(item)}
                       testID={`manage-themes-disable-${item.id}`}
                     >
-                      <Text style={styles.disableButtonText}>Disable</Text>
+                      <Text style={styles.disableButtonText}>{text.disable}</Text>
                     </TouchableOpacity>
                   ) : (
                     <TouchableOpacity
@@ -168,7 +170,7 @@ export default function ManageThemesScreen(_props: ManageThemesScreenProps) {
                       onPress={() => handleEnable(item)}
                       testID={`manage-themes-enable-${item.id}`}
                     >
-                      <Text style={styles.enableButtonText}>Enable</Text>
+                      <Text style={styles.enableButtonText}>{text.enable}</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -179,7 +181,7 @@ export default function ManageThemesScreen(_props: ManageThemesScreenProps) {
       )}
       <RenameModal
         visible={editingTheme !== null}
-        title="Rename Theme"
+        title={text.renameTheme}
         initialName={editingTheme?.name ?? ''}
         onSave={handleRenameSave}
         onCancel={() => setEditingTheme(null)}

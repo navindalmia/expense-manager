@@ -2,6 +2,7 @@
 import i18next from "i18next";
 import Backend from "i18next-fs-backend";
 import path from "path";
+import { logger } from "./logger";
 
 // Initialize i18next
 i18next.use(Backend).init({
@@ -17,8 +18,8 @@ i18next.use(Backend).init({
     escapeValue: false,             // don't escape HTML entities (safe in backend)
   },
 }).then(() => {
-    console.log(" i18n initialized");
-    console.log("Loaded languages:", i18next.languages);
+    logger.debug("i18n initialized");
+    logger.debug("Loaded languages", { languages: i18next.languages });
   })
-  .catch((err) => console.error(" i18n init error:", err));
+  .catch((err) => logger.error("i18n init error", err));
 export default i18next;

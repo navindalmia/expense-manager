@@ -14,6 +14,9 @@ import { http } from '../api/http';
 import { setAuthToken } from '../api/http/interceptors';
 import { logger } from '../utils/logger';
 
+/** Shape of the errors thrown by the HTTP layer. */
+type ApiFailure = { message?: string; data?: { details?: unknown } };
+
 interface User {
   id: number;
   email: string;
@@ -131,15 +134,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         return { email, requireEmailVerification: !!requireEmailVerification };
-      } catch (err: any) {
-        // Extract error details from normalized error
+      } catch (caught) {
+        const err = caught as ApiFailure; // normalized HTTP error
         let errorMessage = 'Signup failed';
         
         
         // Check if backend returned validation details
         if (err.data?.details && Array.isArray(err.data.details)) {
           errorMessage = err.data.details
-            .map((detail: any) => detail.message)
+            .map((detail: { message: string }) => detail.message)
             .join('\n');
         } else if (err.message) {
           errorMessage = err.message;
@@ -180,15 +183,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setToken(newToken);
       setUser(newUser);
       logger.info('Login successful', { userId: newUser.id });
-    } catch (err: any) {
-      // Extract error details from normalized error
+    } catch (caught) {
+      const err = caught as ApiFailure; // normalized HTTP error
       let errorMessage = 'Login failed';
       
       
       // Check if backend returned validation details
       if (err.data?.details && Array.isArray(err.data.details)) {
         errorMessage = err.data.details
-          .map((detail: any) => detail.message)
+          .map((detail: { message: string }) => detail.message)
           .join('\n');
       } else if (err.message) {
         errorMessage = err.message;

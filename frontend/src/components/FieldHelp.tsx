@@ -8,6 +8,8 @@
 
 import React, { useState } from 'react';
 import { View, Text, Modal, TouchableOpacity, StyleSheet } from 'react-native';
+import { getCommonStrings } from '../i18n/commonStrings';
+const text = getCommonStrings();
 
 export type HelpTopic = 'Category' | 'Label' | 'Theme';
 
@@ -58,7 +60,7 @@ export default function FieldHelp({ topic, testIDPrefix }: FieldHelpProps) {
           activeOpacity={1}
           style={styles.backdrop}
           onPress={() => setOpen(false)}
-          accessibilityLabel="Dismiss"
+          accessibilityLabel={text.dismiss}
           testID={`${testIDPrefix}-help-backdrop`}
         >
           <View style={styles.card} testID={`${testIDPrefix}-help-popover`}>

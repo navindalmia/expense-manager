@@ -28,6 +28,7 @@ import { pullToRefresh } from '../components/pullToRefresh';
 import { useAuth } from '../context/AuthContext';
 import { styles } from './HomeScreen.styles';
 import type { Group } from '../services/groupService';
+import { getHomeStrings } from '../i18n/homeStrings';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
 
@@ -77,7 +78,7 @@ function HomeScreen({ navigation }: Props) {
       <HomeHeader onCreateGroup={() => navigation.navigate('CreateGroup')} />
 
       {groups.length > 0 && (
-        <Text style={styles.sectionTitle}>Expense Groups</Text>
+        <Text style={styles.sectionTitle}>{getHomeStrings().sectionTitle}</Text>
       )}
 
       <FlatList

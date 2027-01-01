@@ -10,6 +10,8 @@ import React from 'react';
 import { View, Text, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
 import type { GroupMember } from '../hooks/useExpenseData';
 import { computeEqualAmounts, computePercentageAmounts } from '../utils/splitValidation';
+import { getCommonStrings } from '../../../i18n/commonStrings';
+const text = getCommonStrings();
 
 interface SplitMembersInputProps {
   members: GroupMember[];
@@ -221,7 +223,7 @@ function SplitMembersInputComponent(props: SplitMembersInputProps) {
                   {isSelected && <Text style={styles.checkboxMark}>✓</Text>}
                 </View>
                 <Text style={styles.checkboxLabel}>{member.name}</Text>
-                {member.id === paidById && <Text style={styles.payerBadge}>Payer</Text>}
+                {member.id === paidById && <Text style={styles.payerBadge}>{text.payer}</Text>}
               </TouchableOpacity>
               {isSelected && splitType === 'AMOUNT' ? (
                 <TextInput

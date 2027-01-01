@@ -1,6 +1,5 @@
 ﻿/**
  * Edit Expense Screen (REFACTORED v0.3.2)
- * 
  * Orchestrates extracted hooks and components for editing expenses.
  */
 
@@ -13,7 +12,7 @@ import type { EditExpenseScreenProps } from '../types/navigation';
 import { logger } from '../utils/logger';
 import { getErrorMessage } from '../utils/errorHandler';
 import { useAuth } from '../context/AuthContext';
-import { updateExpense, createExpense, deleteExpense, suggestExpenses, type SuggestedExpenseMatch } from '../services/expenseService';
+import { updateExpense, createExpense, deleteExpense, suggestExpenses, type SuggestedExpenseMatch, type CreateExpenseDTO } from '../services/expenseService';
 import { useCategoryPicker } from './EditExpenseScreen/hooks/useCategoryPicker';
 import { CategoryLoadError } from './EditExpenseScreen/components/CategoryLoadError';
 import { createLabel } from '../services/labelService';
@@ -25,9 +24,10 @@ import TypeAheadDropdown, { TypeAheadItem } from '../components/TypeAheadDropdow
 import FieldHelp from '../components/FieldHelp';
 import { useTitleCaretAndFocusGuard } from '../hooks/useTitleCaretAndFocusGuard';
 import KeyboardAwareScroll from '../components/KeyboardAwareScroll';
-
+import type { SplitType } from '../types/common';
 import { withNoneOption, pickedIdOrNull, optionalIdPayload } from '../utils/optionalPickerField';
-
+import { getExpenseFormStrings } from '../i18n/expenseFormStrings';
+const text = getExpenseFormStrings();
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5' },
   scrollContent: { padding: 12, paddingBottom: 100 },
@@ -259,7 +259,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
         // hydrated saved values with a freshly (and, at this point in the
         // render cycle, zero-based) computed equal split, since formState.amount
         // hasn't been prefilled yet on this render.
-        setSplitType(expense.splitType as any);
+        setSplitType(expense.splitType as SplitType);
 
         // Deduplicate members before adding
         const uniqueMemberIds = [...new Set(expense.splitWith.map(u => u.id))];
@@ -317,7 +317,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
       // Check which field failed
       const firstError = Object.values(formState.errors).find(e => e);
       if (firstError) {
-        Alert.alert('Validation Error', firstError);
+        Alert.alert(text.validationError, firstError);
       }
       return;
     }
@@ -333,7 +333,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
       const splitPayload = getSplitPayload();
       
       
-      const payload: any = {
+      const payload = {
         title: formState.title.trim(),
         amount: parseFloat(formState.amount),
         categoryId: formState.category,
@@ -345,7 +345,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
         notes: formState.notes.trim() || undefined,
         ...(isCreateMode && suggestedCategoryId !== null ? { suggestedCategoryId } : {}),
         ...splitPayload
-      };
+      } as CreateExpenseDTO & { groupId?: number };
       
       
       if (isCreateMode) {
@@ -354,23 +354,23 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
         payload.groupId = groupId;
         await createExpense(payload);
         logger.info('Expense created successfully', { groupId, title: formState.title });
-        Alert.alert('Success', 'Expense created');
+        Alert.alert(text.success, text.created);
       } else {
         // EDIT mode
         logger.info('Attempting update', { expenseId, paidById: formState.paidById, splitType: splitState.splitType });
         await updateExpense(expenseId, payload);
         logger.info('Expense updated successfully', { expenseId, title: formState.title });
-        Alert.alert('Success', 'Expense updated');
+        Alert.alert(text.success, text.updated);
       }
       
       navigation.goBack();
-    } catch (err: any) {
+    } catch (err) {
       const msg = getErrorMessage(err);
       logger.error(isCreateMode ? 'Create failed' : 'Update failed', err, { 
         [isCreateMode ? 'groupId' : 'expenseId']: isCreateMode ? groupId : expenseId, 
         errorMsg: msg 
       });
-      Alert.alert('Error', msg || `Failed to ${isCreateMode ? 'create' : 'update'} expense`);
+      Alert.alert(text.error, msg || (isCreateMode ? text.createFailed : text.updateFailed));
     } finally {
       setSubmitting(false);
     }
@@ -388,10 +388,10 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
           await deleteExpense(expenseId);
           logger.info('Expense deleted successfully', { expenseId });
           navigation.goBack();
-        } catch (err: any) {
+        } catch (err) {
           const msg = getErrorMessage(err);
           logger.error('Delete failed', err, { expenseId, errorMsg: msg });
-          Alert.alert('Error', msg || 'Failed to delete expense');
+          Alert.alert(text.error, msg || text.deleteFailed);
         } finally {
           setDeleting(false);
         }
@@ -399,19 +399,19 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
     );
   }, [expenseId, expense, navigation]);
 
-  if (dataLoading) return (<View style={styles.loadingContainer}><ActivityIndicator size="large" color="#0066cc" /><Text style={{ marginTop: 12, color: '#666' }}>Loading...</Text></View>);
-  if (dataError) return (<View style={styles.loadingContainer}><Text style={{ color: '#cc0000', fontSize: 16, marginBottom: 16 }}>{dataError}</Text><TouchableOpacity style={[styles.button, styles.updateButton]} onPress={() => navigation.goBack()}><Text style={styles.buttonText}>Go Back</Text></TouchableOpacity></View>);
+  if (dataLoading) return (<View style={styles.loadingContainer}><ActivityIndicator size="large" color="#0066cc" /><Text style={{ marginTop: 12, color: '#666' }}>{text.loading}</Text></View>);
+  if (dataError) return (<View style={styles.loadingContainer}><Text style={{ color: '#cc0000', fontSize: 16, marginBottom: 16 }}>{dataError}</Text><TouchableOpacity style={[styles.button, styles.updateButton]} onPress={() => navigation.goBack()}><Text style={styles.buttonText}>{text.goBack}</Text></TouchableOpacity></View>);
 
   const currency = expense?.currency.code || groupCurrencyCode;
 
   return (
     <SafeAreaView style={styles.container}>
       <KeyboardAwareScroll contentContainerStyle={styles.scrollContent}>
-        <Modal visible={showPayerModal} transparent animationType="slide" onRequestClose={() => setShowPayerModal(false)}><SafeAreaView style={styles.pickerModal}><View style={styles.pickerContent}><View style={styles.pickerHeader}><Text style={styles.pickerTitle}>Who Paid?</Text><TouchableOpacity onPress={() => setShowPayerModal(false)} testID="edit-expense-paid-by-modal-close-button"><Text style={{ fontSize: 14, color: '#0066cc', fontWeight: '600' }}>Done</Text></TouchableOpacity></View><ScrollView>{groupMembers.map(member => (<TouchableOpacity key={member.id} style={[styles.pickerItem, formState.paidById === member.id && { backgroundColor: '#e6f0ff' }]} onPress={() => { updateField('paidById', member.id); setShowPayerModal(false); }} testID={`edit-expense-paid-by-option-${member.id}`}><Text style={[styles.pickerItemText, formState.paidById === member.id && { color: '#0066cc', fontWeight: '600' }]}>{member.name}</Text></TouchableOpacity>))}</ScrollView></View></SafeAreaView></Modal>
-        <View style={styles.formSection}><Text style={styles.label}>Paid By <Text style={styles.required}>*</Text></Text><TouchableOpacity style={[styles.input, { justifyContent: 'center' }]} onPress={() => setShowPayerModal(true)} testID="edit-expense-paid-by-picker-button"><Text style={{ color: formState.paidById ? '#333' : '#999' }}>{groupMembers.find(m => m.id === formState.paidById)?.name || 'Select payer...'}</Text></TouchableOpacity>{formState.errors.paidById && <Text style={styles.errorText}>{formState.errors.paidById}</Text>}</View>
+        <Modal visible={showPayerModal} transparent animationType="slide" onRequestClose={() => setShowPayerModal(false)}><SafeAreaView style={styles.pickerModal}><View style={styles.pickerContent}><View style={styles.pickerHeader}><Text style={styles.pickerTitle}>{text.whoPaid}</Text><TouchableOpacity onPress={() => setShowPayerModal(false)} testID="edit-expense-paid-by-modal-close-button"><Text style={{ fontSize: 14, color: '#0066cc', fontWeight: '600' }}>{text.done}</Text></TouchableOpacity></View><ScrollView>{groupMembers.map(member => (<TouchableOpacity key={member.id} style={[styles.pickerItem, formState.paidById === member.id && { backgroundColor: '#e6f0ff' }]} onPress={() => { updateField('paidById', member.id); setShowPayerModal(false); }} testID={`edit-expense-paid-by-option-${member.id}`}><Text style={[styles.pickerItemText, formState.paidById === member.id && { color: '#0066cc', fontWeight: '600' }]}>{member.name}</Text></TouchableOpacity>))}</ScrollView></View></SafeAreaView></Modal>
+        <View style={styles.formSection}><Text style={styles.label}>{text.paidBy} <Text style={styles.required}>*</Text></Text><TouchableOpacity style={[styles.input, { justifyContent: 'center' }]} onPress={() => setShowPayerModal(true)} testID="edit-expense-paid-by-picker-button"><Text style={{ color: formState.paidById ? '#333' : '#999' }}>{groupMembers.find(m => m.id === formState.paidById)?.name || text.selectPayer}</Text></TouchableOpacity>{formState.errors.paidById && <Text style={styles.errorText}>{formState.errors.paidById}</Text>}</View>
         <View style={[styles.formSection, styles.formSectionRaised]}>
-          <Text style={styles.label}>Title <Text style={styles.required}>*</Text></Text>
-          <TextInput ref={titleInputRef} selection={titleSelection} onSelectionChange={(e) => onTitleSelectionChange(e.nativeEvent.selection)} style={styles.input} placeholder="e.g., Dinner" value={formState.title} onChangeText={handleTitleChange} onBlur={handleTitleBlur} editable={!submitting} testID="edit-expense-title-input" />
+          <Text style={styles.label}>{text.title} <Text style={styles.required}>*</Text></Text>
+          <TextInput ref={titleInputRef} selection={titleSelection} onSelectionChange={(e) => onTitleSelectionChange(e.nativeEvent.selection)} style={styles.input} placeholder={text.titlePlaceholder} value={formState.title} onChangeText={handleTitleChange} onBlur={handleTitleBlur} editable={!submitting} testID="edit-expense-title-input" />
           {formState.errors.title && <Text style={styles.errorText}>{formState.errors.title}</Text>}
           {suggestedMatches.length > 0 && (
             // Bounded, scrollable overlay under the Title field: never grows the form.
@@ -431,27 +431,27 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
             </View>
           )}
         </View>
-        <View style={styles.formSection}><View style={styles.row}><View style={{width: 70}}><Text style={styles.label}>Currency</Text><TextInput style={[styles.input, styles.readonlyInput]} value={currency} editable={false} testID="edit-expense-currency-input" /></View><View style={styles.flex1}><Text style={styles.label}>Amount <Text style={styles.required}>*</Text></Text><TextInput style={styles.input} placeholder="0.00" value={formState.amount} onFocus={onAmountFocus} onChangeText={val => {
+        <View style={styles.formSection}><View style={styles.row}><View style={{width: 70}}><Text style={styles.label}>{text.currency}</Text><TextInput style={[styles.input, styles.readonlyInput]} value={currency} editable={false} testID="edit-expense-currency-input" /></View><View style={styles.flex1}><Text style={styles.label}>{text.amount} <Text style={styles.required}>*</Text></Text><TextInput style={styles.input} placeholder="0.00" value={formState.amount} onFocus={onAmountFocus} onChangeText={val => {
               // Reject negative amounts
               if (val.startsWith('-')) {
                 return;
               }
               updateField('amount', val);
-            }} keyboardType="decimal-pad" editable={!submitting} testID="edit-expense-amount-input" />{formState.errors.amount && <Text style={styles.errorText}>{formState.errors.amount}</Text>}</View><View style={styles.flex1}><Text style={styles.label}>Split Type</Text><TouchableOpacity style={[styles.input, { justifyContent: 'center' }]} onPress={() => setShowSplitTypeModal(true)} disabled={submitting} testID="edit-expense-split-type-picker-button"><Text style={{ color: '#333' }}>{splitState.splitType === 'EQUAL' ? 'Equal' : splitState.splitType === 'AMOUNT' ? 'AMOUNT' : 'Percentage'}</Text></TouchableOpacity></View></View></View>
+            }} keyboardType="decimal-pad" editable={!submitting} testID="edit-expense-amount-input" />{formState.errors.amount && <Text style={styles.errorText}>{formState.errors.amount}</Text>}</View><View style={styles.flex1}><Text style={styles.label}>{text.splitType}</Text><TouchableOpacity style={[styles.input, { justifyContent: 'center' }]} onPress={() => setShowSplitTypeModal(true)} disabled={submitting} testID="edit-expense-split-type-picker-button"><Text style={{ color: '#333' }}>{splitState.splitType === 'EQUAL' ? text.equal : splitState.splitType === 'AMOUNT' ? 'AMOUNT' : text.percentage}</Text></TouchableOpacity></View></View></View>
         <View style={styles.row}>
           <View style={styles.flex1}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={styles.label}>Category <Text style={styles.required}>*</Text></Text>
+              <Text style={styles.label}>{text.category} <Text style={styles.required}>*</Text></Text>
               <FieldHelp topic="Category" testIDPrefix="edit-expense-category" />
             </View>
             <TouchableOpacity style={[styles.interactiveInput, { justifyContent: 'center', paddingVertical: 12 }]} onPress={categoryPicker.open} disabled={submitting} testID="edit-expense-category-picker-button">
-              <Text style={{ color: formState.category ? '#333' : '#666', fontSize: 14, fontWeight: '500' }}>{categoryPicker.selectedLabel || 'Select category...'}</Text>
+              <Text style={{ color: formState.category ? '#333' : '#666', fontSize: 14, fontWeight: '500' }}>{categoryPicker.selectedLabel || text.selectCategory}</Text>
             </TouchableOpacity>
             {categoriesError && <CategoryLoadError onRetry={retryCategories} disabled={submitting} />}
             {formState.errors.category && <Text style={styles.errorText}>{formState.errors.category}</Text>}
           </View>
           <View style={styles.flex1}>
-            <Text style={styles.label}>When</Text>
+            <Text style={styles.label}>{text.when}</Text>
             <TouchableOpacity style={[styles.interactiveInput, { justifyContent: 'center', paddingVertical: 12 }]} onPress={() => setShowDatePicker(true)} disabled={submitting} testID="edit-expense-date-picker-button">
               <Text style={{ color: '#333', fontSize: 14, fontWeight: '500' }}>{formState.date}</Text>
             </TouchableOpacity>
@@ -460,28 +460,28 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
 
         <View style={styles.formSection}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Text style={styles.label}>Label (optional)</Text>
+            <Text style={styles.label}>{text.labelOptional}</Text>
             <FieldHelp topic="Label" testIDPrefix="edit-expense-label" />
           </View>
           <TouchableOpacity style={[styles.interactiveInput, { justifyContent: 'center', paddingVertical: 12 }]} onPress={() => setShowLabelPicker(true)} disabled={submitting} testID="edit-expense-label-picker-button">
-            <Text style={{ color: formState.labelId ? '#333' : '#666', fontSize: 14, fontWeight: '500' }}>{labels.find(l => l.id === formState.labelId)?.name || 'Select label...'}</Text>
+            <Text style={{ color: formState.labelId ? '#333' : '#666', fontSize: 14, fontWeight: '500' }}>{labels.find(l => l.id === formState.labelId)?.name || text.selectLabel}</Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.formSection}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Text style={styles.label}>Theme (optional)</Text>
+            <Text style={styles.label}>{text.themeOptional}</Text>
             <FieldHelp topic="Theme" testIDPrefix="edit-expense-theme" />
           </View>
           <TouchableOpacity style={[styles.interactiveInput, { justifyContent: 'center', paddingVertical: 12 }]} onPress={() => setShowThemePicker(true)} disabled={submitting} testID="edit-expense-theme-picker-button">
-            <Text style={{ color: formState.themeId ? '#333' : '#666', fontSize: 14, fontWeight: '500' }}>{themes.find(t => t.id === formState.themeId)?.name || 'Select theme...'}</Text>
+            <Text style={{ color: formState.themeId ? '#333' : '#666', fontSize: 14, fontWeight: '500' }}>{themes.find(t => t.id === formState.themeId)?.name || text.selectThemeField}</Text>
           </TouchableOpacity>
         </View>
 
         <TypeAheadDropdown
           visible={showThemePicker}
-          title="Select Theme"
-          items={withNoneOption('No theme', themes.map((theme): TypeAheadItem => ({ id: theme.id, name: theme.name })))}
+          title={text.themePickerTitle}
+          items={withNoneOption(text.noTheme, themes.map((theme): TypeAheadItem => ({ id: theme.id, name: theme.name })))}
           onSelect={(item) => updateField('themeId', pickedIdOrNull(item))}
           onCreateNew={async (name) => {
             const created = await createTheme(name);
@@ -489,22 +489,22 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
             return { id: created.id, name: created.name };
           }}
           onClose={() => setShowThemePicker(false)}
-          placeholder="Search themes..."
+          placeholder={text.searchThemes}
           testIDPrefix="edit-expense-theme"
           selectedId={formState.themeId}
         />
 
         <TypeAheadDropdown
           {...categoryPicker.dropdownProps}
-          title="Select Category"
-          placeholder="Search categories..."
+          title={text.categoryPickerTitle}
+          placeholder={text.searchCategories}
           testIDPrefix="edit-expense-category"
         />
 
         <TypeAheadDropdown
           visible={showLabelPicker}
-          title="Select Label"
-          items={withNoneOption('No label', labels.map((label): TypeAheadItem => ({ id: label.id, name: label.name })))}
+          title={text.labelPickerTitle}
+          items={withNoneOption(text.noLabel, labels.map((label): TypeAheadItem => ({ id: label.id, name: label.name })))}
           onSelect={(item) => updateField('labelId', pickedIdOrNull(item))}
           onCreateNew={async (name) => {
             const created = await createLabel(name);
@@ -512,7 +512,7 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
             return { id: created.id, name: created.name };
           }}
           onClose={() => setShowLabelPicker(false)}
-          placeholder="Search labels..."
+          placeholder={text.searchLabels}
           testIDPrefix="edit-expense-label"
           selectedId={formState.labelId}
         />
@@ -524,22 +524,22 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
           <SafeAreaView style={styles.pickerModal}>
             <View style={styles.pickerContent}>
               <View style={styles.pickerHeader}>
-                <Text style={styles.pickerTitle}>Split Type</Text>
+                <Text style={styles.pickerTitle}>{text.splitType}</Text>
                 <TouchableOpacity onPress={() => setShowSplitTypeModal(false)} testID="edit-expense-split-type-modal-close-button">
-                  <Text style={{ fontSize: 14, color: '#0066cc', fontWeight: '600' }}>Done</Text>
+                  <Text style={{ fontSize: 14, color: '#0066cc', fontWeight: '600' }}>{text.done}</Text>
                 </TouchableOpacity>
               </View>
               <ScrollView>
                 {[
-                  { value: 'EQUAL', label: 'Equal - Divide equally' },
-                  { value: 'AMOUNT', label: 'AMOUNT - Each person\'s share' },
-                  { value: 'PERCENTAGE', label: 'Percentage - By percentage' },
+                  { value: 'EQUAL', label: text.equalOption },
+                  { value: 'AMOUNT', label: text.amountOption },
+                  { value: 'PERCENTAGE', label: text.percentageOption },
                 ].map(option => (
                   <TouchableOpacity
                     key={option.value}
                     style={[styles.pickerItem, splitState.splitType === option.value && { backgroundColor: '#e6f0ff' }]}
                     onPress={() => {
-                      setSplitType(option.value as any);
+                      setSplitType(option.value as SplitType);
                       setShowSplitTypeModal(false);
                     }}
                     testID={`edit-expense-split-type-option-${option.value}`}
@@ -554,9 +554,9 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
           </SafeAreaView>
         </Modal>
 
-        <View style={styles.formSection}><Text style={styles.label}>Split (Optional)</Text><SplitMembersInput members={groupMembers} paidById={formState.paidById} splitWithIds={splitState.splitWithIds} splitAmount={splitState.splitAmount} splitPercentage={splitState.splitPercentage} splitType={splitState.splitType} totalAmount={formState.amount} currency={currency} onAddMember={addMember} onRemoveMember={removeMember} onUpdateAmount={updateAmount} onUpdatePercentage={updatePercentage} errors={formState.errors} /></View>
+        <View style={styles.formSection}><Text style={styles.label}>{text.splitOptional}</Text><SplitMembersInput members={groupMembers} paidById={formState.paidById} splitWithIds={splitState.splitWithIds} splitAmount={splitState.splitAmount} splitPercentage={splitState.splitPercentage} splitType={splitState.splitType} totalAmount={formState.amount} currency={currency} onAddMember={addMember} onRemoveMember={removeMember} onUpdateAmount={updateAmount} onUpdatePercentage={updatePercentage} errors={formState.errors} /></View>
 
-        <AccordionSection title="Additional Notes" isOptional={true} defaultExpanded={formState.notes.length > 0}><TextInput style={[styles.input, styles.notesInput]} testID="edit-expense-notes-input" placeholder="Add details..." value={formState.notes} onChangeText={val => updateField('notes', val)} multiline editable={!submitting} /></AccordionSection>
+        <AccordionSection title={text.notesTitle} isOptional={true} defaultExpanded={formState.notes.length > 0}><TextInput style={[styles.input, styles.notesInput]} testID="edit-expense-notes-input" placeholder={text.notesPlaceholder} value={formState.notes} onChangeText={val => updateField('notes', val)} multiline editable={!submitting} /></AccordionSection>
 
         <View style={styles.stickyFooter}>
           {!isCreateMode && (
@@ -566,17 +566,17 @@ export default function EditExpenseScreen({ navigation, route }: EditExpenseScre
               disabled={submitting || deleting}
               testID="delete-expense-button"
               accessible={true}
-              accessibilityLabel="Delete expense"
+              accessibilityLabel={text.deleteA11y}
               accessibilityRole="button"
             >
-              <Text style={styles.buttonText}>{deleting ? 'Deleting...' : 'Delete'}</Text>
+              <Text style={styles.buttonText}>{deleting ? text.deleting : text.delete}</Text>
             </TouchableOpacity>
           )}
           <TouchableOpacity style={[styles.button, styles.updateButton]} onPress={handleUpdate} disabled={submitting || deleting} testID="edit-expense-save-button">
-            <Text style={styles.buttonText}>{submitting ? 'Saving...' : 'Save'}</Text>
+            <Text style={styles.buttonText}>{submitting ? text.saving : text.save}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={[styles.button, styles.cancelButton]} onPress={() => navigation.goBack()} disabled={submitting || deleting} testID="edit-expense-cancel-button">
-            <Text style={styles.cancelButtonText}>Cancel</Text>
+            <Text style={styles.cancelButtonText}>{text.cancel}</Text>
           </TouchableOpacity>
         </View>
         </KeyboardAwareScroll>

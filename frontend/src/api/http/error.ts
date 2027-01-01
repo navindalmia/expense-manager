@@ -1,4 +1,5 @@
 
+import type { AxiosError } from 'axios';
 import { logger } from '../../utils/logger';
 
 /**
@@ -18,7 +19,7 @@ export interface ApiErrorPayload {
   status?: number;
 
   /** Full response data from backend (may include details array) */
-  data?: any;
+  data?: unknown;
 }
 
 /**
@@ -26,8 +27,8 @@ export interface ApiErrorPayload {
  */
 export function normalizeApiError(err: unknown): ApiErrorPayload {
   //  Axios errors (runtime detection using `isAxiosError`)
-  if (err && typeof err === "object" && "isAxiosError" in err && (err as any).isAxiosError) {
-    const axiosErr = err as any; // safe runtime cast
+  if (err && typeof err === "object" && "isAxiosError" in err && (err as AxiosError).isAxiosError) {
+    const axiosErr = err as AxiosError<{ message?: string; error?: string; code?: string }>;
 
     // Backend responded with JSON { message, error, code }
     if (axiosErr.response?.data) {

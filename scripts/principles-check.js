@@ -38,16 +38,30 @@ function stripComments(src) {
   let out = '';
   let i = 0;
   const n = src.length;
+  // Set by an apostrophe in JSX text: the rest of that line is not code, so nothing on it starts a comment.
+  let proseLine = false;
   while (i < n) {
     const c = src[i];
     const d = src[i + 1];
-    if (c === '/' && d === '/') {
+    if (c === '\n') proseLine = false;
+    else if ((c === '"' || c === "'") && !opensString(src, i)) proseLine = true;
+    if (c === '/' && d !== '/' && d !== '*' && !closesJsxTag(src, i, out) && regexAllowed(out)) {
+      // regex literal: copy verbatim so a `/*` inside it is not mistaken for a block comment
+      let j = i + 1; let inClass = false;
+      while (j < n && src[j] !== '\n' && (inClass || src[j] !== '/')) {
+        if (src[j] === '\\') j++;
+        else if (src[j] === '[') inClass = true;
+        else if (src[j] === ']') inClass = false;
+        j++;
+      }
+      out += src.slice(i, j + 1); i = j + 1;
+    } else if (c === '/' && d === '/' && !proseLine) {
       while (i < n && src[i] !== '\n') { out += ' '; i++; }
-    } else if (c === '/' && d === '*') {
+    } else if (c === '/' && d === '*' && !proseLine && startsBlockComment(src, i)) {
       out += '  '; i += 2;
       while (i < n && !(src[i] === '*' && src[i + 1] === '/')) { out += src[i] === '\n' ? '\n' : ' '; i++; }
       if (i < n) { out += '  '; i += 2; }
-    } else if (c === '"' || c === "'" || c === '`') {
+    } else if (opensString(src, i)) {
       out += c; i++;
       while (i < n && src[i] !== c) {
         if (src[i] === '\\') { out += src[i]; i++; }
@@ -60,11 +74,59 @@ function stripComments(src) {
   return out;
 }
 
+// The slash of `</tag>` or `{...}/>` is JSX punctuation, not the start of a regex literal.
+function closesJsxTag(src, i, out) {
+  return src[i - 1] === '<' || (src[i + 1] === '>' && /\}\s*$/.test(out));
+}
+
+// A backtick always opens a string. A quote does only if it closes on the same line: otherwise it is an apostrophe in JSX text.
+function opensString(src, i) {
+  const q = src[i];
+  if (q === '`') return true;
+  if (q !== '"' && q !== "'") return false;
+  for (let j = i + 1; j < src.length && src[j] !== '\n'; j++) {
+    if (src[j] === '\\') j++;
+    else if (src[j] === q) return true;
+  }
+  return false;
+}
+
+// When in doubt, do not strip: a glob such as `src/*.ts` in JSX text, or a `/*` that never closes, would hide the code below.
+function startsBlockComment(src, i) {
+  return !/[\w$]/.test(src[i - 1] || '') && src.indexOf('*/', i + 2) !== -1;
+}
+
+// A `/` starts a regex literal when the previous significant character cannot end an expression.
+function regexAllowed(out) {
+  const t = out.replace(/\s+$/, '');
+  if (!t) return true;
+  if (/(?:^|[^\w$])(?:return|typeof|case|in|of|delete|void|throw|new)$/.test(t)) return true;
+  return /[(,=:\[!&|?{};+\-*%<>~^]$/.test(t);
+}
+
+// Replaces the contents of string and template literals with spaces (keeps quotes/newlines) so brace counting ignores them.
+function blankStrings(clean) {
+  let out = ''; let i = 0; const n = clean.length;
+  while (i < n) {
+    const c = clean[i];
+    if (opensString(clean, i)) {
+      out += c; i++;
+      while (i < n && clean[i] !== c) {
+        if (clean[i] === '\\' && i + 1 < n) { out += '  '; i += 2; continue; }
+        out += clean[i] === '\n' ? '\n' : ' '; i++;
+        if (c !== '`' && clean[i] === '\n') break;
+      }
+      if (i < n) { out += clean[i]; i++; }
+    } else { out += c; i++; }
+  }
+  return out;
+}
+
 function lineOf(text, offset) { return text.slice(0, offset).split('\n').length; }
 
 function isTestPath(p, cfg) { return new RegExp(cfg.scope.testPathPattern).test(p); }
 function isSourcePath(p, cfg) {
-  return /\.(ts|tsx)$/.test(p) && !/\.d\.ts$/.test(p) && cfg.scope.sourceRoots.some((r) => p.startsWith(r)) && !isTestPath(p, cfg);
+  return /\.(ts|tsx|js|jsx|mjs|cjs)$/.test(p) && !/\.d\.ts$/.test(p) && cfg.scope.sourceRoots.some((r) => p.startsWith(r)) && !isTestPath(p, cfg);
 }
 
 function flattenKeys(obj, prefix, out) {
@@ -167,7 +229,7 @@ function scanRoutes(raw, clean, file, ctx) {
     const key = `${base} ${method} ${rpath}`;
     const before = clean.slice(0, m.index);
     const text = raw.split('\n')[line - 1].trim();
-    const fileAuth = /\b(router|app)\.use\(\s*(['"`][^'"`]*['"`]\s*,\s*)?\w*[aA]uth\w*\b/.test(before);
+    const fileAuth = /\b(router|app)\.use\(\s*(authMiddleware|requireAuth|authenticate\w*)\b/.test(before);
     const hasAuth = /\b(authMiddleware|requireAuth|authenticate\w*)\b/.test(call) || fileAuth;
     if (!hasAuth && !(allow.publicRoutes || []).includes(key)) found.push({ rule: 'P5-route-auth', line, text });
     if (['POST', 'PUT', 'PATCH', 'ALL'].includes(method) && !(allow.unvalidatedRoutes || []).includes(key) && !routeValidates(call, file, ctx)) {
@@ -191,9 +253,10 @@ function routeValidates(call, file, ctx) {
   const body = ctx.readFile(ctrlFile) || ctx.readFile(path.posix.join('backend/src/controllers', `${h[1].replace(/Controller$/, '')}Controller.ts`));
   const src = body || findControllerFor(h[1], file, ctx);
   if (!src) return false;
-  const idx = src.search(new RegExp(`(function\\s+${h[2]}\\b|const\\s+${h[2]}\\s*=)`));
+  const code = stripComments(src);
+  const idx = code.search(new RegExp(`(function\\s+${h[2]}\\b|const\\s+${h[2]}\\s*=)`));
   if (idx < 0) return false;
-  return /\b\w*[sS]chema\w*\.(safeParse|parse|parseAsync)\(|\bvalidate\w*\(/.test(braceBody(src, idx));
+  return /\b\w*[sS]chema\w*\.(safeParse|parse|parseAsync)\(|\bvalidate\w*\(/.test(braceBody(code, idx));
 }
 
 // Text of the first brace-balanced block at/after idx (the handler body), so a neighbouring function cannot satisfy the check.
@@ -217,7 +280,7 @@ function findControllerFor(ns, file, ctx) {
 
 // Function boundaries by brace matching on comment-stripped source; returns [{name,start,end,lines}].
 function findFunctions(clean) {
-  const lines = clean.split('\n');
+  const lines = blankStrings(clean).split('\n');
   const fns = [];
   const startRe = /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?\s+(\w+)|(?:const|let)\s+(\w+)\s*(?::[^=]+)?=\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*(?::[^=]+)?=>\s*\{?|(?:public\s+|private\s+|protected\s+|static\s+|async\s+)*(\w+)\s*\([^)]*\)\s*(?::\s*[^{]+)?\{)/;
   for (let i = 0; i < lines.length; i++) {
@@ -262,7 +325,7 @@ function scanFile(file, raw, ctx) {
   const clean = stripComments(raw);
   const out = [];
   const backend = file.startsWith('backend/src/');
-  const frontendTsx = file.startsWith('frontend/src/') && file.endsWith('.tsx') && !new RegExp(cfg.scope.i18nTablePattern).test(file);
+  const frontendTsx = file.startsWith('frontend/src/') && /\.(tsx|jsx)$/.test(file) && !new RegExp(cfg.scope.i18nTablePattern).test(file);
   out.push(...scanAny(raw, clean));
   if (backend) {
     out.push(...scanRawError(clean, raw));
@@ -309,13 +372,15 @@ function makeIo(cwd, base) {
       return r.out.trim();
     },
     diffFiles(mb) {
-      const r = g(['diff', '--name-status', '-M', '--no-color', mb]);
+      const r = g(['diff', '-z', '--name-status', '-M', '--no-color', mb]);
       if (r.status !== 0) throw new Error(`git diff failed: ${r.err}`);
-      const files = r.out.split('\n').filter(Boolean).map((l) => {
-        const p = l.split('\t');
-        return p[0].startsWith('R') ? { status: 'R', oldPath: p[1], path: p[2] } : { status: p[0][0], path: p[1] };
-      });
-      for (const u of g(['ls-files', '--others', '--exclude-standard']).out.split('\n').filter(Boolean)) files.push({ status: 'A', path: u });
+      const tok = r.out.split('\0');
+      const files = [];
+      for (let i = 0; i < tok.length && tok[i];) {
+        if (tok[i][0] === 'R' || tok[i][0] === 'C') { files.push({ status: 'R', oldPath: tok[i + 1], path: tok[i + 2] }); i += 3; }
+        else { files.push({ status: tok[i][0], path: tok[i + 1] }); i += 2; }
+      }
+      for (const u of g(['ls-files', '-z', '--others', '--exclude-standard']).out.split('\0').filter(Boolean)) files.push({ status: 'A', path: u });
       return files;
     },
     // Line numbers added (new side) and removed (old side, only in hunks that also add lines = an edit, not a pure deletion) for a file; oldPath lets rename detection see through a move.
@@ -342,7 +407,7 @@ function makeIo(cwd, base) {
     readWork(rel) { try { return fs.readFileSync(path.join(cwd, rel), 'utf8'); } catch (_) { return null; } },
     readAt(ref, rel) { const r = g(['show', `${ref}:${rel}`]); return r.status === 0 ? r.out : null; },
     commitMessages(mb) { return g(['log', '--format=%B%x00', `${mb}..HEAD`]).out; },
-    listTracked() { return g(['ls-files']).out.split('\n').filter(Boolean); },
+    listTracked() { return g(['ls-files', '-z']).out.split('\0').filter(Boolean); },
     grepWord(word) { return g(['grep', '-lw', '-e', word, '--', 'backend/src', 'frontend/src', 'e2e']).out.split('\n').filter(Boolean); },
   };
 }
@@ -379,8 +444,6 @@ function exemptedRules(messages) {
   return { set, raise: /^Principles-Baseline-Raise:\s*\S+/m.test(messages) };
 }
 
-function isRuleExempt(set, rule) { return set.has(rule); }
-
 function evaluate(io, opts) {
   const cfgHead = parseJson(io.readWork(CONFIG_REL) || 'null', null);
   const mb = io.mergeBase();
@@ -405,7 +468,7 @@ function evaluate(io, opts) {
   for (const f of changed) {
     if (f.status === 'D') continue;
     const raw = io.readWork(f.path);
-    if (raw === null) continue;
+    if (raw === null) throw new Error(`cannot read changed file '${f.path}' (failing closed rather than skipping it)`);
     const baseKey = f.status === 'R' ? f.oldPath : f.path;
     const baseRaw = f.status === 'A' ? null : io.readAt(mb, baseKey);
     const changes = f.status === 'A' ? null : io.lineChanges(mb, f.path, f.oldPath);
@@ -439,7 +502,7 @@ function evaluate(io, opts) {
   baselineRaised(baseBaselineRaw, headBaseline, exempt, findings);
   if (!opts.skipJscpd) duplication(io, cfg, changed, mb, findings, warnings, opts);
 
-  const final = findings.filter((x) => !isRuleExempt(exempt.set, x.rule));
+  const final = findings.filter((x) => !exempt.set.has(x.rule));
   return { base: mb, baselineSource, findings: final, exemptedCount: findings.length - final.length, warnings, improvements,
     exemptRules: [...exempt.set], ok: final.length === 0 };
 }
