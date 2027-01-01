@@ -41,12 +41,26 @@ describe('issue #257: OTA publishes always carry the API URL', () => {
     expect(exportStep).toContain('EXPO_PUBLIC_API_BASE_URL: ${{ steps.api.outputs.url }}');
   });
 
+  it('should run the bundle check unconditionally, against the URL that was exported', () => {
+    const verifySteps = read(`${workflowDir}/eas-publish.yml`)
+      .replace(/^\s*#.*$/gm, '')
+      .split(/^(?=\s*- )/m)
+      .filter((step) => step.includes('eas-bundle-check.js verify'));
+    expect(verifySteps).toHaveLength(1);
+    const [step] = verifySteps;
+    expect(step).not.toMatch(/\bif:|continue-on-error|\|\|/);
+    expect(step).toContain('API_URL: ${{ steps.api.outputs.url }}');
+    expect(step).toMatch(/^\s*run: node scripts\/eas-bundle-check\.js verify frontend\/dist "\$API_URL"$/m);
+  });
+
   it('should take the production URL from eas.json build.preview.env only', () => {
     const production = read(`${workflowDir}/eas-build.yml`);
     expect(production).toContain('uses: ./.github/workflows/eas-publish.yml');
     expect(production).toContain('api-url-from-profile: preview');
     expect(production).not.toContain('onrender.com');
-    const eas = JSON.parse(read('frontend/eas.json'));
+    const eas: { build: { preview: { env: { EXPO_PUBLIC_API_BASE_URL: string } } } } = JSON.parse(
+      read('frontend/eas.json'),
+    );
     expect(eas.build.preview.env.EXPO_PUBLIC_API_BASE_URL).toMatch(/^https:\/\/.+\/api$/);
   });
 });
