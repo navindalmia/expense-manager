@@ -393,9 +393,16 @@ jobs:
       - name: Generate native Android project
         working-directory: frontend
         run: npx expo prebuild --platform android --no-install
+      # After prebuild: the cache key hashes the generated Gradle files. Only runs
+      # on the default branch (staging) write the cache; PRs only restore it.
+      # "basic" is the open-source (MIT) provider, a plain GitHub Actions cache.
+      - name: Set up Gradle caching
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
       - name: Build debug APK
         working-directory: frontend/android
-        run: ./gradlew assembleDebug -PreactNativeArchitectures=x86_64
+        run: ./gradlew assembleDebug --build-cache -PreactNativeArchitectures=x86_64
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
