@@ -32,6 +32,14 @@ feature branch -> PR into `staging` -> auto-deploy staging backend + OTA to the 
 10. **First enable**: merge a no-op into `staging`; confirm `deploy-staging` passes its health smoke (`GET /` on the host root, expecting 200 and `Expense Manager API running`) and migrations applied on the empty DB. Run `EAS Staging (Android)` via *Run workflow* to build the first APK; install it beside the live app and verify login, create expense, and that a verification deep link opens the staging app only.
 11. Add the `hotfix` label (Issues > Labels) for the exception path. Optionally make `staging` the default branch (open question 2).
 
+## Manual release check (after every OTA publish, staging and production)
+
+CI proves the API URL is in the published bundle, not that the app starts. Check on a phone:
+
+1. Install the APK for that environment (staging and production are separate apps).
+2. Open it, close it fully, and reopen it twice, so the update downloads and then applies.
+3. Open **About** and confirm it shows the new update ID (compare with the "Publish EAS Update" log in the workflow run). "Embedded build" means the update did not apply.
+
 ## Migrations and backups
 
 Staging runs `migrate:deploy && seed && start`, the same as production, to rehearse migrations. `prisma/seed.ts` is idempotent (upserts currencies/categories only) and seeds no users, so it holds no real or real-looking data. Before promoting a PR that contains a migration, take a `pg_dump` of the production Neon DB (manual). Use expand/contract for destructive changes, since the live app keeps talking to the production DB while new code is tested on staging. A code rollback does not roll back migrations.

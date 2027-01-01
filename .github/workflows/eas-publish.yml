@@ -1,0 +1,236 @@
+name: EAS publish (shared)
+
+# The one build + OTA publish path for production (eas-build.yml) and staging (eas-staging.yml).
+# Callers own triggers, permissions, gating and releases; only the inputs below differ.
+#
+# `eas update` ignores eas.json build.<profile>.env, so the update job exports the bundle itself
+# with the API URL, checks the URL is inside it, and uploads those exact files (--skip-bundler).
+on:
+  workflow_call:
+    inputs:
+      run-update:
+        type: boolean
+        default: false
+      run-build:
+        type: boolean
+        default: false
+      build-profile:
+        description: 'eas.json build profile for the APK build'
+        type: string
+        required: true
+      update-branch:
+        description: 'EAS Update branch'
+        type: string
+        default: ''
+      app-variant:
+        type: string
+        default: ''
+      api-url-from-profile:
+        description: 'Read the OTA API URL from this eas.json profile; empty means use api-url'
+        type: string
+        default: ''
+      api-url:
+        type: string
+        default: ''
+      staging-config-check:
+        description: 'Run check-staging-config.js before publishing or building'
+        type: boolean
+        default: false
+      release-notes:
+        description: '"lenient" (generic fallback) or "strict" (fail the job)'
+        type: string
+        default: lenient
+      since:
+        type: string
+        default: ''
+      build-checks:
+        description: 'Run tsc, tests and release notes in the build job too; the notes become the build message'
+        type: boolean
+        default: false
+      build-message-prefix:
+        description: 'Build message "<prefix> <sha7>" when build-checks is off'
+        type: string
+        default: ''
+      summary:
+        description: 'Write the release-notes document to the job summary'
+        type: boolean
+        default: false
+      native:
+        type: string
+        default: ''
+    secrets:
+      EXPO_TOKEN:
+        required: true
+    outputs:
+      notes_base:
+        value: ${{ jobs.update.outputs.notes_base }}
+      update_group:
+        value: ${{ jobs.update.outputs.update_group }}
+
+jobs:
+  # Installs that already have a compatible build pick this up over the air. Native changes
+  # (new native modules, permissions, SDK upgrades) still need a new APK from the build job.
+  update:
+    if: inputs.run-update
+    runs-on: ubuntu-latest
+    outputs:
+      notes_base: ${{ steps.notes.outputs.base }}
+      update_group: ${{ steps.publish.outputs.group }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # 9.0.3
+        with:
+          eas-version: 28.5.0
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci --legacy-peer-deps
+      - name: TypeScript check
+        working-directory: frontend
+        run: npx tsc --noEmit
+      - name: Run tests
+        working-directory: frontend
+        run: npm test -- --run
+      - name: Generate release notes
+        id: notes
+        env:
+          NOTES_MODE: ${{ inputs.release-notes }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          SINCE_INPUT: ${{ inputs.since }}
+        run: |
+          if [ "$NOTES_MODE" = "strict" ]; then
+            # Any failure here (bad since, force-pushed before, unreadable range) must fail the job:
+            # publishing generic notes for the wrong range would pass silently.
+            BASE_SHA="$(node scripts/resolve-notes-base.js --since "$SINCE_INPUT" --before "$BEFORE_SHA" --head "$HEAD_SHA")"
+            echo "base=$BASE_SHA" >> "$GITHUB_OUTPUT"
+            NOTES="$(node scripts/eas-release-notes.js "$BASE_SHA" "$HEAD_SHA")"
+          else
+            NOTES="$(node scripts/eas-release-notes.js "$BEFORE_SHA" "$HEAD_SHA" || true)"
+            if [ -z "$NOTES" ]; then
+              echo "::warning::release-notes script produced no output; using generic message"
+              NOTES="Bug fixes and improvements"
+            fi
+          fi
+          DELIM="EOF_$(openssl rand -hex 8)"
+          { echo "RELEASE_NOTES<<$DELIM"; echo "$NOTES"; echo "$DELIM"; } >> "$GITHUB_ENV"
+      - name: Resolve API URL
+        id: api
+        env:
+          PROFILE: ${{ inputs.api-url-from-profile }}
+          INPUT_URL: ${{ inputs.api-url }}
+        run: |
+          if [ -n "$PROFILE" ]; then
+            URL="$(node scripts/eas-bundle-check.js url frontend/eas.json "$PROFILE")"
+          else
+            URL="$INPUT_URL"
+          fi
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+      - name: Refuse to publish against a placeholder or production URL
+        if: inputs.staging-config-check
+        env:
+          STAGING_API_URL: ${{ steps.api.outputs.url }}
+        run: node scripts/check-staging-config.js frontend/eas.json "$STAGING_API_URL"
+      - name: Export bundle
+        working-directory: frontend
+        env:
+          APP_VARIANT: ${{ inputs.app-variant }}
+          EXPO_PUBLIC_API_BASE_URL: ${{ steps.api.outputs.url }}
+        # Same export `eas update` would run; --clear so no cached transform keeps an old URL.
+        run: npx expo export --output-dir dist --dump-sourcemap --dump-assetmap --platform ios --platform android --clear
+      - name: Fail unless the bundle contains the API URL
+        env:
+          API_URL: ${{ steps.api.outputs.url }}
+        run: node scripts/eas-bundle-check.js verify frontend/dist "$API_URL"
+      - name: Publish EAS Update
+        id: publish
+        working-directory: frontend
+        env:
+          APP_VARIANT: ${{ inputs.app-variant }}
+          UPDATE_BRANCH: ${{ inputs.update-branch }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          eas update --branch "$UPDATE_BRANCH" --skip-bundler --input-dir dist --message "$RELEASE_NOTES" --non-interactive --json > "$RUNNER_TEMP/eas-update.json"
+          cat "$RUNNER_TEMP/eas-update.json"
+          GROUP="$(node ../scripts/eas-release-notes.js --update-group "$RUNNER_TEMP/eas-update.json")"
+          echo "group=$GROUP" >> "$GITHUB_OUTPUT"
+      - name: Job summary
+        if: inputs.summary
+        env:
+          HEAD_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          BASE_SHA: ${{ steps.notes.outputs.base }}
+          UPDATE_GROUP: ${{ steps.publish.outputs.group }}
+          NATIVE: ${{ inputs.native }}
+        run: |
+          if [ "$NATIVE" = "true" ]; then export BUILD_KIND=native; else export BUILD_KIND=ota; fi
+          node scripts/eas-release-notes.js --template "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    if: inputs.run-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # 9.0.3
+        with:
+          eas-version: 28.5.0
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci --legacy-peer-deps
+      - name: TypeScript check
+        if: inputs.build-checks
+        working-directory: frontend
+        run: npx tsc --noEmit
+      - name: Run tests
+        if: inputs.build-checks
+        working-directory: frontend
+        run: npm test -- --run
+      - name: Generate release notes
+        id: notes
+        if: inputs.build-checks
+        env:
+          NOTES_MODE: ${{ inputs.release-notes }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          SINCE_INPUT: ${{ inputs.since }}
+        run: |
+          if [ "$NOTES_MODE" = "strict" ]; then
+            # Any failure here (bad since, force-pushed before, unreadable range) must fail the job:
+            # publishing generic notes for the wrong range would pass silently.
+            BASE_SHA="$(node scripts/resolve-notes-base.js --since "$SINCE_INPUT" --before "$BEFORE_SHA" --head "$HEAD_SHA")"
+            echo "base=$BASE_SHA" >> "$GITHUB_OUTPUT"
+            NOTES="$(node scripts/eas-release-notes.js "$BASE_SHA" "$HEAD_SHA")"
+          else
+            NOTES="$(node scripts/eas-release-notes.js "$BEFORE_SHA" "$HEAD_SHA" || true)"
+            if [ -z "$NOTES" ]; then
+              echo "::warning::release-notes script produced no output; using generic message"
+              NOTES="Bug fixes and improvements"
+            fi
+          fi
+          DELIM="EOF_$(openssl rand -hex 8)"
+          { echo "RELEASE_NOTES<<$DELIM"; echo "$NOTES"; echo "$DELIM"; } >> "$GITHUB_ENV"
+      - name: Fail if the staging profile still has a placeholder URL
+        if: inputs.staging-config-check
+        run: node scripts/check-staging-config.js frontend/eas.json
+      - name: Build Android
+        working-directory: frontend
+        env:
+          PROFILE: ${{ inputs.build-profile }}
+          PREFIX: ${{ inputs.build-message-prefix }}
+          HEAD_SHA: ${{ github.sha }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: eas build --platform android --profile "$PROFILE" --non-interactive --no-wait --message "${RELEASE_NOTES:-$PREFIX ${HEAD_SHA::7}}"
