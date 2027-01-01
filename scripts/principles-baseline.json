@@ -1,52 +1,31 @@
 {
   "version": 1,
-  "generatedFrom": "bd4b7984a4fc298e3cbdaa56c68b619c7be94b94",
+  "generatedFrom": "9b841e0fd53fb121ca80afe8ed7be894c9abe9aa",
   "thresholds": {
     "functionLines": 80,
     "fileLines": 400,
     "jscpdMinTokens": 50
   },
   "totals": {
-    "P1-any": 41,
-    "P3-console": 23,
-    "P6-file-size": 6175,
-    "P6-func-size": 4956,
-    "P2-apperror-literal": 44,
+    "P1-any": 2,
+    "P3-console": 1,
+    "P6-file-size": 4032,
+    "P6-func-size": 2949,
+    "P2-apperror-literal": 12,
     "P5-route-ratelimit": 3,
     "P5-route-auth": 10,
-    "P5-route-validation": 7,
-    "P2-raw-error": 8,
-    "P4-jsx-string": 154
+    "P5-route-validation": 6,
+    "P2-raw-error": 7,
+    "P4-jsx-string": 17
   },
   "files": {
     "backend/src/controllers/authController.ts": {
-      "P1-any": 3,
-      "P3-console": 3,
       "P6-file-size": 492,
       "P6-func-size": 245
-    },
-    "backend/src/controllers/expenseController.ts": {
-      "P1-any": 1,
-      "P2-apperror-literal": 1,
-      "P3-console": 7
-    },
-    "backend/src/controllers/groupController.ts": {
-      "P2-apperror-literal": 8
-    },
-    "backend/src/middlewares/errorHandler.ts": {
-      "P1-any": 4,
-      "P3-console": 4
-    },
-    "backend/src/middlewares/i18nMiddleware.ts": {
-      "P1-any": 1,
-      "P3-console": 4
     },
     "backend/src/routes/authRoutes.ts": {
       "P5-route-ratelimit": 1,
       "P5-route-auth": 1
-    },
-    "backend/src/routes/categoryRoutes.ts": {
-      "P5-route-validation": 1
     },
     "backend/src/routes/currencyRoutes.ts": {
       "P5-route-auth": 1,
@@ -68,136 +47,54 @@
       "P2-apperror-literal": 7
     },
     "backend/src/services/expenseService.ts": {
-      "P1-any": 1,
       "P2-raw-error": 2,
-      "P2-apperror-literal": 14,
-      "P3-console": 1,
+      "P2-apperror-literal": 1,
       "P6-file-size": 795,
       "P6-func-size": 190
     },
     "backend/src/services/groupService.ts": {
-      "P1-any": 6,
-      "P2-raw-error": 1,
-      "P2-apperror-literal": 14,
+      "P1-any": 1,
+      "P2-apperror-literal": 4,
       "P6-file-size": 865,
       "P6-func-size": 176
     },
-    "backend/src/utils/cleanData.ts": {
-      "P1-any": 1
-    },
-    "backend/src/utils/i18n.ts": {
-      "P3-console": 3
-    },
     "backend/src/utils/jwtHelper.ts": {
       "P2-raw-error": 4
-    },
-    "backend/src/utils/logger.ts": {
-      "P1-any": 4
     },
     "backend/src/utils/passwordHelper.ts": {
       "P2-raw-error": 1
     },
     "frontend/src/api/http/error.ts": {
-      "P1-any": 3,
       "P6-func-size": 103
     },
-    "frontend/src/components/AddMemberModal.tsx": {
-      "P4-jsx-string": 8,
-      "P6-file-size": 509,
-      "P6-func-size": 311
-    },
-    "frontend/src/components/CurrencyPicker.tsx": {
-      "P4-jsx-string": 3
-    },
-    "frontend/src/components/DeviceDiagnostics.tsx": {
-      "P4-jsx-string": 4
-    },
-    "frontend/src/components/EditGroupModal.tsx": {
-      "P4-jsx-string": 14,
-      "P6-file-size": 521,
-      "P6-func-size": 343
-    },
-    "frontend/src/components/ErrorState.tsx": {
-      "P4-jsx-string": 2
-    },
-    "frontend/src/components/FieldHelp.tsx": {
-      "P4-jsx-string": 1
-    },
-    "frontend/src/components/HomeMenu.tsx": {
-      "P4-jsx-string": 1
-    },
-    "frontend/src/components/RenameModal.tsx": {
-      "P4-jsx-string": 3,
-      "P6-func-size": 86
-    },
-    "frontend/src/components/TypeAheadDropdown.tsx": {
-      "P4-jsx-string": 3,
-      "P6-func-size": 150
-    },
-    "frontend/src/components/UpdateCheck.tsx": {
-      "P4-jsx-string": 1
-    },
     "frontend/src/context/AuthContext.tsx": {
-      "P1-any": 4,
       "P6-func-size": 199
-    },
-    "frontend/src/screens/AboutScreen.tsx": {
-      "P4-jsx-string": 2
     },
     "frontend/src/screens/CheckEmailScreen.tsx": {
       "P4-jsx-string": 8,
       "P6-func-size": 144
     },
-    "frontend/src/screens/CreateGroupScreen.tsx": {
-      "P4-jsx-string": 11,
-      "P6-func-size": 260
-    },
     "frontend/src/screens/EditExpenseScreen.tsx": {
-      "P1-any": 5,
-      "P4-jsx-string": 23,
       "P6-file-size": 586,
       "P6-func-size": 514
     },
     "frontend/src/screens/EditExpenseScreen/components/DatePickerModal.tsx": {
-      "P4-jsx-string": 2,
       "P6-func-size": 156
     },
     "frontend/src/screens/EditExpenseScreen/components/SplitMembersInput.tsx": {
-      "P4-jsx-string": 1,
       "P6-func-size": 149
     },
-    "frontend/src/screens/EditExpenseScreen/hooks/useExpenseForm.ts": {
-      "P1-any": 2
-    },
-    "frontend/src/screens/EditExpenseScreen/hooks/useSplitCalculator.ts": {
-      "P1-any": 2
-    },
-    "frontend/src/screens/ExpenseListScreen.tsx": {
-      "P4-jsx-string": 13,
-      "P6-file-size": 558,
-      "P6-func-size": 510
-    },
-    "frontend/src/screens/HomeScreen.tsx": {
-      "P1-any": 1,
-      "P4-jsx-string": 9,
-      "P6-file-size": 548,
-      "P6-func-size": 338
-    },
     "frontend/src/screens/LoginScreen.tsx": {
-      "P4-jsx-string": 13,
-      "P6-file-size": 460,
-      "P6-func-size": 318
+      "P6-file-size": 453,
+      "P6-func-size": 309
     },
     "frontend/src/screens/ManageLabelsScreen.tsx": {
-      "P4-jsx-string": 8,
       "P6-func-size": 138
     },
     "frontend/src/screens/ManageThemesScreen.tsx": {
-      "P4-jsx-string": 8,
       "P6-func-size": 138
     },
     "frontend/src/screens/SettlementScreen.tsx": {
-      "P4-jsx-string": 7,
       "P6-file-size": 402,
       "P6-func-size": 229
     },
@@ -205,9 +102,6 @@
       "P4-jsx-string": 9,
       "P6-file-size": 439,
       "P6-func-size": 259
-    },
-    "frontend/src/utils/errorHandler.ts": {
-      "P1-any": 2
     }
   }
 }
