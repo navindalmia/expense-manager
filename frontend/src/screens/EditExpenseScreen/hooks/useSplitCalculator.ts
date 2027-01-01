@@ -47,7 +47,7 @@ export function useSplitCalculator(
   expenseAmount: string,
   paidById: number | null,
   groupMembers: Array<{ id: number; name: string }> = [],
-  savedExpense?: any
+  savedExpense?: { splitWith?: ReadonlyArray<unknown> } | null
 ): UseSplitCalculatorReturn {
   const [splitState, setSplitState] = useState<SplitState>(() => {
     // Initialize with ALL members selected by default, payer included - the
@@ -260,7 +260,7 @@ export function useSplitCalculator(
         throw new Error(error);
       }
 
-      const payload: any = {
+      const payload: ReturnType<UseSplitCalculatorReturn['getSplitPayload']> = {
         splitType: splitState.splitType,
         splitWithIds: splitState.splitWithIds,
       };

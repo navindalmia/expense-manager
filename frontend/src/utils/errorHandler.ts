@@ -127,6 +127,13 @@ function classifyAndBuildError(apiError: ApiErrorPayload): ErrorDisplay {
   return errorDisplay;
 }
 
+/** The parts of an Axios error this module reads. */
+type AxiosFailure = {
+  response?: { data?: { error?: string; code?: string }; status?: number };
+  code?: string;
+  message?: string;
+};
+
 /**
  * Extracts API error from various error types.
  * Handles Axios errors, native Errors, and pre-normalized ApiErrorPayload.
@@ -141,7 +148,7 @@ function extractApiError(error: unknown): ApiErrorPayload | null {
 
   // Axios error with HTTP response
   if (isAxiosError(error)) {
-    const axiosError = error as any;
+    const axiosError = error as AxiosFailure;
 
     // Backend returned JSON error response
     if (axiosError.response?.data?.error) {
@@ -214,7 +221,7 @@ function isAxiosError(value: unknown): boolean {
     typeof value === 'object' &&
     value !== null &&
     'isAxiosError' in value &&
-    (value as any).isAxiosError === true
+    (value as { isAxiosError?: unknown }).isAxiosError === true
   );
 }
 
