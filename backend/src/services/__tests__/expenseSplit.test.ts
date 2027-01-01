@@ -12,7 +12,7 @@ describe('resolveSplit', () => {
   });
 
   it('should return AMOUNT shares unchanged when they sum to the total within tolerance', () => {
-    const result = resolveSplit({ ...base, splitType: SplitType.AMOUNT, splitAmount: [60, 40.005] });
+    const result = resolveSplit({ ...base, splitType: SplitType.AMOUNT, memberCount: 2, splitAmount: [60, 40.005] });
 
     expect(result.amounts).toEqual([60, 40.005]);
   });

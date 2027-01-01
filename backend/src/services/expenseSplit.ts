@@ -36,11 +36,13 @@ interface SplitArrays {
 /**
  * Reorder client-supplied split arrays, together with their member ids, into
  * SPLIT_MEMBER_ORDER. Clients send members in selection order. Without ids the
- * input is unchanged, as is an array whose length differs from the ids.
+ * input is unchanged, as is an array whose length differs from the ids
+ * (resolveSplit rejects it). Throws AppError 400 for a duplicate member id.
  */
 export function orderSplitByMemberId<T extends SplitArrays>(data: T): T {
   const ids = data.splitWithIds;
   if (!ids) return data;
+  assertUniqueSplitMembers(ids);
 
   const order = ids.map((_, index) => index).sort((a, b) => ids[a]! - ids[b]!);
   const reorder = (values: number[]): number[] =>
@@ -54,10 +56,25 @@ export function orderSplitByMemberId<T extends SplitArrays>(data: T): T {
   };
 }
 
+/** Each member may appear in a split only once. */
+function assertUniqueSplitMembers(ids: number[]): void {
+  if (new Set(ids).size !== ids.length) {
+    throw new AppError('EXPENSE.SPLIT_MEMBER_DUPLICATE', 400, 'EXPENSE_SPLIT_INVALID');
+  }
+}
+
+/** Unequal splits need exactly one value per member, as they are paired by position. */
+function assertOneValuePerMember(values: number[], memberCount: number): void {
+  if (values.length !== memberCount) {
+    throw new AppError('EXPENSE.SPLIT_COUNT_MISMATCH', 400, 'EXPENSE_SPLIT_INVALID');
+  }
+}
+
 /**
  * Single definition of split validation + calculation, shared by
  * createExpense and updateExpense. Throws AppError 400 (EXPENSE_SPLIT_INVALID /
- * EXPENSE_PERCENT_INVALID) for non-positive entries or sums that do not match.
+ * EXPENSE_PERCENT_INVALID) for non-positive entries, sums that do not match, or
+ * a value count that differs from the member count.
  */
 export function resolveSplit(input: SplitInput): ResolvedSplit {
   const { splitType, amount, memberCount, splitAmount, splitPercentage } = input;
@@ -75,6 +92,7 @@ export function resolveSplit(input: SplitInput): ResolvedSplit {
       if (Math.abs(sum - amount) > SPLIT_TOLERANCE) {
         throw new AppError('EXPENSE.SPLIT_SUM_MISMATCH', 400, 'EXPENSE_SPLIT_INVALID');
       }
+      assertOneValuePerMember(splitAmount, memberCount);
       return { amounts: splitAmount };
     }
 
@@ -86,6 +104,7 @@ export function resolveSplit(input: SplitInput): ResolvedSplit {
       if (Math.abs(sum - 100) > SPLIT_TOLERANCE) {
         throw new AppError('EXPENSE.SPLIT_PERCENTAGE_INVALID', 400, 'EXPENSE_PERCENT_INVALID');
       }
+      assertOneValuePerMember(splitPercentage, memberCount);
       return { amounts: distributeAmountByWeights(amount, splitPercentage), percentages: splitPercentage };
     }
   }
