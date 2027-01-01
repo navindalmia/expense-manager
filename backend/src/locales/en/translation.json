@@ -30,6 +30,8 @@
     "AMOUNT_NOT_POSITIVE": "Expense amount must be greater than 0",
     "UPDATE_ERROR": "Failed to update expense",
     "SPLIT_SUM_MISMATCH": "Sum of split amounts must equal total amount.",
+    "SPLIT_COUNT_MISMATCH": "The number of split values must match the number of split members.",
+    "SPLIT_MEMBER_DUPLICATE": "A member can only appear once in a split.",
     "SPLIT_AMOUNT_INVALID": "Every split amount must be greater than 0.",
     "SPLIT_PERCENTAGE_INVALID": "Split percentages must add up to 100%, and every percentage must be greater than 0.",
     "NOT_FOUND": "Expense not found.",

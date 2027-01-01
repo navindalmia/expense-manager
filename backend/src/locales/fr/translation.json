@@ -31,6 +31,8 @@
     "AMOUNT_NOT_POSITIVE": "Le montant de la dépense doit être supérieur à 0",
     "UPDATE_ERROR": "Échec de la mise à jour de la dépense",
     "SPLIT_SUM_MISMATCH": "La somme des montants ne correspond pas au total.",
+    "SPLIT_COUNT_MISMATCH": "Le nombre de valeurs de répartition doit correspondre au nombre de membres.",
+    "SPLIT_MEMBER_DUPLICATE": "Un membre ne peut figurer qu'une fois dans une répartition.",
     "SPLIT_AMOUNT_INVALID": "Chaque montant de répartition doit être supérieur à 0.",
     "SPLIT_PERCENTAGE_INVALID": "Les pourcentages doivent totaliser 100 %, et chaque pourcentage doit être supérieur à 0.",
     "NOT_FOUND": "Dépense non trouvée.",
