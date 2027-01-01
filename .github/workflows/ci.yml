@@ -376,8 +376,9 @@ jobs:
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
       # Pin the JDK: ubuntu-latest's default moved to JDK 25, which the
-      # Gradle/Groovy in RN 0.81 / Expo SDK 54 cannot parse ("Unsupported
-      # class file major version 69"). RN 0.81 and Expo SDK 54 docs require 17.
+      # Android Gradle toolchain of Expo / React Native failed to parse under
+      # SDK 54 ("Unsupported class file major version 69"). Stay on 17, React
+      # Native's documented JDK.
       - name: Set up JDK 17
         uses: actions/setup-java@v5.2.0
         with:

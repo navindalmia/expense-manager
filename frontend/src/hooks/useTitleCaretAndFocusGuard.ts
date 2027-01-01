@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import type { TextInput } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 
 /** Delay before the second caret re-apply (the first runs on the next animation frame). */
 export const CARET_REAPPLY_DELAY_MS = 80;
@@ -25,7 +25,7 @@ export interface TextSelection {
 }
 
 export interface TitleCaretAndFocusGuard {
-  titleInputRef: RefObject<TextInput | null>;
+  titleInputRef: RefObject<TextInputInstance | null>;
   titleSelection: TextSelection | undefined;
   onTitleSelectionChange: (selection: TextSelection) => void;
   /** Start the Amount focus lock window (call when suggestions arrive). */
@@ -37,7 +37,7 @@ export interface TitleCaretAndFocusGuard {
 }
 
 export function useTitleCaretAndFocusGuard(): TitleCaretAndFocusGuard {
-  const titleInputRef = useRef<TextInput>(null);
+  const titleInputRef = useRef<TextInputInstance>(null);
   const focusLockUntilRef = useRef<number>(0);
   const caretRef = useRef<TextSelection>({ start: 0, end: 0 });
   const frameRef = useRef<number | null>(null);
