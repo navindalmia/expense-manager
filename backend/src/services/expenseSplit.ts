@@ -24,6 +24,26 @@ export interface ResolvedSplit {
   percentages?: number[];
 }
 
+/** Order every read of Expense.splitWith must use: stored split arrays are paired with it by position. */
+export const SPLIT_MEMBER_ORDER = { id: 'asc' } as const;
+
+/**
+ * Reorder client-supplied split arrays, together with their member ids, into
+ * SPLIT_MEMBER_ORDER. Clients send members in selection order. An array whose
+ * length differs from the ids cannot be paired and is returned unchanged.
+ */
+export function orderSplitByMemberId<A extends number[] | undefined, P extends number[] | undefined>(
+  ids: number[],
+  amounts: A,
+  percentages: P
+): { ids: number[]; amounts: A; percentages: P } {
+  const order = ids.map((_, index) => index).sort((a, b) => ids[a]! - ids[b]!);
+  const reorder = <T extends number[] | undefined>(values: T): T =>
+    (values?.length === ids.length ? order.map((index) => values[index]!) : values) as T;
+
+  return { ids: reorder(ids), amounts: reorder(amounts), percentages: reorder(percentages) };
+}
+
 /**
  * Single definition of split validation + calculation, shared by
  * createExpense and updateExpense. Throws AppError 400 (EXPENSE_SPLIT_INVALID /

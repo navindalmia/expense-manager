@@ -5,6 +5,7 @@
  * Handles group creation, retrieval, member management, and validation.
  */
 
+import { SPLIT_MEMBER_ORDER } from './expenseSplit';
 import prisma from '../lib/prisma';
 import { SAFE_USER_SELECT } from '../lib/safeUserSelect';
 import { Prisma } from '@prisma/client';
@@ -216,6 +217,7 @@ export async function getUserGroups(userId: number) {
             splitPercentage: true,
             splitWith: {
               select: { id: true },
+              orderBy: SPLIT_MEMBER_ORDER,
             },
           },
         },

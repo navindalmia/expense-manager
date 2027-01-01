@@ -9,7 +9,7 @@ import prisma from "../lib/prisma";
 import { SAFE_USER_SELECT } from "../lib/safeUserSelect";
 import { SplitType, Prisma } from "@prisma/client";
 import { cleanData } from "../utils/cleanData";
-import { resolveSplit, ResolvedSplit } from "./expenseSplit";
+import { resolveSplit, ResolvedSplit, orderSplitByMemberId, SPLIT_MEMBER_ORDER } from "./expenseSplit";
 import { AppError } from "../errors/AppError";
 import { assertLabelVisible } from "./labelService";
 import { assertThemeVisible } from "./themeService";
@@ -27,7 +27,7 @@ const EXPENSE_DETAIL_INCLUDE = {
   currency: { select: { id: true, code: true, label: true } },
   paidBy: { select: SAFE_USER_SELECT },
   category: { select: CATEGORY_PUBLIC_SELECT },
-  splitWith: { select: SAFE_USER_SELECT },
+  splitWith: { select: SAFE_USER_SELECT, orderBy: SPLIT_MEMBER_ORDER },
 } satisfies Prisma.ExpenseInclude;
 
 /** Narrowed category shape that may leave the server. */
@@ -83,6 +83,7 @@ export async function getGroupExpenses(groupId: number, userId: number) {
         category: { select: CATEGORY_PUBLIC_SELECT },
         splitWith: {
           select: SAFE_USER_SELECT,
+          orderBy: SPLIT_MEMBER_ORDER,
         },
       },
       orderBy: { expenseDate: 'desc' },
@@ -111,7 +112,7 @@ export async function getAllExpenses(userId: number): Promise<ExpenseWithRelatio
     include: {
       paidBy: { select: SAFE_USER_SELECT },
       category: { select: CATEGORY_PUBLIC_SELECT },
-      splitWith: { select: SAFE_USER_SELECT },
+      splitWith: { select: SAFE_USER_SELECT, orderBy: SPLIT_MEMBER_ORDER },
     },
   });
 }
@@ -144,10 +145,10 @@ export async function createExpense(data: {
     categoryId,
     labelId,
     themeId,
-    splitWithIds = [],
+    splitWithIds: requestedSplitIds = [],
     splitType = SplitType.EQUAL,
-    splitAmount = [],
-    splitPercentage = [],
+    splitAmount: requestedAmounts = [],
+    splitPercentage: requestedPercentages = [],
     notes,
     expenseDate,
     suggestedCategoryId,
@@ -161,6 +162,12 @@ export async function createExpense(data: {
   if (amount <= 0) {
     throw new Error('Expense amount must be greater than 0');
   }
+
+  const { ids: splitWithIds, amounts: splitAmount, percentages: splitPercentage } = orderSplitByMemberId(
+    requestedSplitIds,
+    requestedAmounts,
+    requestedPercentages
+  );
 
   const resolvedSplit: ResolvedSplit | null =
     splitWithIds.length > 0
@@ -424,7 +431,7 @@ export async function updateExpense(
         group: {
           select: { id: true, isActive: true, members: { select: { id: true } }, createdById: true },
         },
-        splitWith: { select: { id: true } },
+        splitWith: { select: { id: true }, orderBy: SPLIT_MEMBER_ORDER },
       },
     });
 
@@ -444,10 +451,10 @@ export async function updateExpense(
       labelId,
       themeId,
       paidById,
-      splitWithIds,
+      splitWithIds: requestedSplitIds,
       splitType = expense.splitType,
-      splitAmount,
-      splitPercentage,
+      splitAmount: requestedAmounts,
+      splitPercentage: requestedPercentages,
       notes,
       expenseDate,
     } = data;
@@ -462,6 +469,14 @@ export async function updateExpense(
     }
 
     const finalAmount = amount ?? expense.amount;
+
+    // Without new ids, client arrays already follow the order the expense was read in
+    const ordered = requestedSplitIds
+      ? orderSplitByMemberId(requestedSplitIds, requestedAmounts, requestedPercentages)
+      : undefined;
+    const splitWithIds = ordered?.ids;
+    const splitAmount = ordered ? ordered.amounts : requestedAmounts;
+    const splitPercentage = ordered ? ordered.percentages : requestedPercentages;
 
     // Categories can be another member's or since disabled: the edit form resubmits
     // the existing one on every save, so only a changed category is validated.
@@ -660,7 +675,7 @@ export async function findSimilarExpenses(
         labelId: true,
         themeId: true,
         expenseDate: true,
-        splitWith: { select: { id: true } },
+        splitWith: { select: { id: true }, orderBy: SPLIT_MEMBER_ORDER },
       },
       orderBy: [{ expenseDate: 'desc' }, { id: 'desc' }],
       take: SUGGESTION_CANDIDATE_CAP,
