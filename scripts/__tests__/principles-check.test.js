@@ -426,3 +426,20 @@ test('P6 stale baseline: a function shrunk at the base without a refresh cannot 
   t.w('backend/src/lib/big.ts', mk(95));
   assert.ok(t.check('regrow').findings.some((f) => f.rule === 'P6-func-size'));
 });
+
+test('comments after JSX closing and self-closing tags are still stripped', () => {
+  for (const line of [
+    'const a = <b>x</b>; // console.log(1)',
+    'const a = <X y={1} />; // console.log(1)',
+    'const a = <>x</>; /* console.log(1) */',
+  ]) {
+    assert.deepEqual(rules('frontend/src/a.tsx', `${line}\n`), [], line);
+  }
+});
+
+test('an apostrophe in JSX text does not shrink an oversized function', () => {
+  const filler = Array.from({ length: 85 }, (_, i) => `  const v${i} = ${i};`).join('\n');
+  const src = `export function Huge() {\n  const a = (<Text>Don't {\n    x\n  }</Text>);\n${filler}\n}\n`;
+  const f = pc.scanFile('frontend/src/Huge.tsx', src, ctx);
+  assert.equal(f.filter((x) => x.rule === 'P6-func-size').length, 1, JSON.stringify(f));
+});

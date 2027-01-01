@@ -41,7 +41,7 @@ function stripComments(src) {
   while (i < n) {
     const c = src[i];
     const d = src[i + 1];
-    if (c === '/' && d !== '/' && d !== '*' && regexAllowed(out)) {
+    if (c === '/' && d !== '/' && d !== '*' && !closesJsxTag(src, i, out) && regexAllowed(out)) {
       // regex literal: copy verbatim so a `/*` inside it is not mistaken for a block comment
       let j = i + 1; let inClass = false;
       while (j < n && src[j] !== '\n' && (inClass || src[j] !== '/')) {
@@ -57,7 +57,7 @@ function stripComments(src) {
       out += '  '; i += 2;
       while (i < n && !(src[i] === '*' && src[i + 1] === '/')) { out += src[i] === '\n' ? '\n' : ' '; i++; }
       if (i < n) { out += '  '; i += 2; }
-    } else if (c === '"' || c === "'" || c === '`') {
+    } else if (opensString(src, i)) {
       out += c; i++;
       while (i < n && src[i] !== c) {
         if (src[i] === '\\') { out += src[i]; i++; }
@@ -68,6 +68,23 @@ function stripComments(src) {
     } else { out += c; i++; }
   }
   return out;
+}
+
+// The slash of `</tag>` or `{...}/>` is JSX punctuation, not the start of a regex literal.
+function closesJsxTag(src, i, out) {
+  return src[i - 1] === '<' || (src[i + 1] === '>' && /\}\s*$/.test(out));
+}
+
+// A backtick always opens a string. A quote does only if it closes on the same line: otherwise it is an apostrophe in JSX text.
+function opensString(src, i) {
+  const q = src[i];
+  if (q === '`') return true;
+  if (q !== '"' && q !== "'") return false;
+  for (let j = i + 1; j < src.length && src[j] !== '\n'; j++) {
+    if (src[j] === '\\') j++;
+    else if (src[j] === q) return true;
+  }
+  return false;
 }
 
 // A `/` starts a regex literal when the previous significant character cannot end an expression.
@@ -83,7 +100,7 @@ function blankStrings(clean) {
   let out = ''; let i = 0; const n = clean.length;
   while (i < n) {
     const c = clean[i];
-    if (c === '"' || c === "'" || c === '`') {
+    if (opensString(clean, i)) {
       out += c; i++;
       while (i < n && clean[i] !== c) {
         if (clean[i] === '\\' && i + 1 < n) { out += '  '; i += 2; continue; }
