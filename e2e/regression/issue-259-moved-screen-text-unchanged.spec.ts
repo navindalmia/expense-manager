@@ -34,7 +34,7 @@ test('should show the same login, home and add-expense text', async ({ page, req
     await page.getByTestId('password-input').fill('Test1234!');
     await page.getByTestId('submit-button').click();
     await expect(page.getByTestId('home-screen')).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText('Expense Groups', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('home-screen').getByText('Expense Groups', { exact: true })).toBeVisible();
 
     await page.getByTestId(`group-card-${groupId}`).click();
     await page.getByTestId('empty-state-add-button').click();
