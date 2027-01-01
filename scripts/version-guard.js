@@ -4,6 +4,8 @@
 //   1. A native change needs a MAJOR bump, because runtimeVersion is "<major>.0.0"
 //      and an over-the-air update would otherwise reach APKs that cannot run it.
 //   2. A PR into master that changes frontend app code needs a higher version.
+// The same detection decides whether eas-staging.yml spends an APK build:
+//   node scripts/version-guard.js build-needed <before-sha> <head-sha>   (prints native=true|false)
 // Limit: this is a heuristic. It does not see every native change.
 // Exit 0 = ok, 1 = blocked.
 'use strict';
@@ -12,10 +14,9 @@ const { execFileSync } = require('node:child_process');
 const vm = require('node:vm');
 
 const VERSION_RE = /^(\d+)\.(\d+)\.(\d+)$/;
-// Same file list as eas-staging.yml detect-native-changes (a test keeps them equal). A change to
-// one of these only means "look closer": a version bump also touches them.
-const BUILD_FILES_RE = /^frontend\/(app\.config\.js|eas\.json|package(-lock)?\.json)$/;
 const NATIVE_PATH_RE = /^frontend\/(android\/|ios\/|plugins\/|google-services\.json$|GoogleService-Info\.plist$)/;
+// Images compiled into the staging APK: they do not break updates but only a new APK shows them.
+const STAGING_ASSET_RE = /^frontend\/assets\/(icon-staging|adaptive-icon-staging|splash-icon)\.png$/;
 const APP_CODE_RE = /^frontend\/(src\/(?!tests\/)|assets\/|App\.tsx$|index\.ts$|app\.config\.js$)/;
 const TEST_FILE_RE = /\/__tests__\/|\.test\.tsx?$/;
 const NATIVE_NAME_RE = /^(expo($|-)|@expo\/|react($|-native)|@react-native(-[\w-]+)?\/)/;
@@ -127,18 +128,50 @@ function readConfigs(ref) {
   return { production: read({}), staging: read({ APP_VARIANT: 'staging' }) };
 }
 
+function changedFiles(from, to) {
+  // --no-renames so a moved file is listed at both paths.
+  return git(['diff', '--name-only', '--no-renames', from, to]).split('\n').filter(Boolean);
+}
+
+const readPackage = (ref) => JSON.parse(show(ref, PACKAGE_JSON));
+
+// Native files, dependencies and app config that differ between two refs, for the given variants.
+function nativeReasonsBetween(from, to, files, variants) {
+  const pick = (configs) => Object.fromEntries(variants.map((v) => [v, configs[v]]));
+  return [
+    ...files.filter((f) => NATIVE_PATH_RE.test(f)).map((f) => `${f} changed`),
+    ...nativeDependencyChanges(readPackage(from), readPackage(to)),
+    ...nativeConfigChanges(pick(readConfigs(from)), pick(readConfigs(to))),
+  ];
+}
+
+// eas.json settings that shape the staging APK. `env` is left out: OTA carries the JavaScript.
+function stagingProfile(ref) {
+  const { cli, build } = JSON.parse(show(ref, 'frontend/eas.json') ?? '{}');
+  const { env, ...profile } = build?.staging ?? {};
+  return { cli, profile };
+}
+
+// Why a push to staging needs a new APK; empty means an over-the-air update is enough.
+function buildReasons(before, head) {
+  const files = changedFiles(before, head);
+  if (!files.some((f) => f.startsWith('frontend/'))) return [];
+  const major = (ref) => parseVersion(readConfigs(ref).staging.version)?.[0];
+  return [
+    ...nativeReasonsBetween(before, head, files, ['staging']),
+    ...(major(before) === major(head) ? [] : ['MAJOR version changed (new runtimeVersion)']),
+    ...files.filter((f) => STAGING_ASSET_RE.test(f)).map((f) => `${f} changed`),
+    ...(stable(stagingProfile(before)) === stable(stagingProfile(head)) ? [] : ['eas.json staging build settings changed']),
+  ];
+}
+
 function check(baseRef, baseBranch, headRef) {
   const mergeBase = git(['merge-base', baseRef, headRef]).trim();
-  // --no-renames so a moved file is listed at both paths.
-  const files = git(['diff', '--name-only', '--no-renames', mergeBase, headRef]).split('\n').filter(Boolean);
+  const files = changedFiles(mergeBase, headRef);
   if (!files.some((f) => f.startsWith('frontend/'))) return { ok: true, reason: 'no frontend change' };
-  const basePkg = JSON.parse(show(mergeBase, PACKAGE_JSON));
-  const headPkg = JSON.parse(show(headRef, PACKAGE_JSON));
-  const nativeReasons = [
-    ...files.filter((f) => NATIVE_PATH_RE.test(f)).map((f) => `${f} changed`),
-    ...nativeDependencyChanges(basePkg, headPkg),
-    ...nativeConfigChanges(readConfigs(mergeBase), readConfigs(headRef)),
-  ];
+  const basePkg = readPackage(mergeBase);
+  const headPkg = readPackage(headRef);
+  const nativeReasons = nativeReasonsBetween(mergeBase, headRef, files, ['production', 'staging']);
   return evaluate({
     baseBranch,
     files,
@@ -152,6 +185,12 @@ function check(baseRef, baseBranch, headRef) {
 }
 
 function main([baseRef, baseBranch, headRef = 'HEAD']) {
+  if (baseRef === 'build-needed' && baseBranch) {
+    const reasons = buildReasons(baseBranch, headRef);
+    console.error(`[version-guard] ${reasons.length ? `APK build: ${reasons.join('; ')}` : 'OTA only, no APK build'}`);
+    console.log(`native=${reasons.length > 0}`);
+    return 0;
+  }
   if (!baseRef || !baseBranch) {
     console.error('usage: version-guard.js <base-ref> <base-branch> [head-ref]');
     return 1;
@@ -164,6 +203,6 @@ function main([baseRef, baseBranch, headRef = 'HEAD']) {
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
 module.exports = {
-  BUILD_FILES_RE, parseVersion, compareVersions, nativeDependencyChanges, nativeConfigChanges,
-  touchesAppCode, evaluate, check,
+  parseVersion, compareVersions, nativeDependencyChanges, nativeConfigChanges,
+  touchesAppCode, evaluate, check, buildReasons,
 };

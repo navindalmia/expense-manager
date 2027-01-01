@@ -67,11 +67,6 @@ test('test files and docs are not app code; a dependency change is', () => {
   assert.equal(guard.touchesAppCode(['frontend/package.json'], pkg('1'), pkg('1')), false);
 });
 
-test('the build-file list matches eas-staging.yml detect-native-changes', () => {
-  const workflow = fs.readFileSync(path.join(__dirname, '..', '..', '.github', 'workflows', 'eas-staging.yml'), 'utf8');
-  assert.ok(workflow.includes(`grep -Eq '${guard.BUILD_FILES_RE.source.replace(/\\\//g, '/')}'`));
-});
-
 test('CI runs the guard on PRs into staging and master', () => {
   const workflow = fs.readFileSync(path.join(__dirname, '..', '..', '.github', 'workflows', 'version-guard.yml'), 'utf8');
   assert.match(workflow, /branches: \[staging, master\]/);
@@ -105,4 +100,68 @@ test('end to end on a git repo: a bump passes, a permission without MAJOR fails'
   assert.match(run().stdout, /app config "android" changed/);
   commit('2.0.0', addPermission);
   assert.equal(run().status, 0, run().stdout);
+});
+
+// Runs the real detect step of eas-staging.yml in a throwaway repo.
+const STAGING_WORKFLOW = fs.readFileSync(path.join(__dirname, '..', '..', '.github', 'workflows', 'eas-staging.yml'), 'utf8');
+const DETECT_SCRIPT = /- id: diff\n[\s\S]*?run: \|\n([\s\S]*?)\n\n {2}build:/.exec(STAGING_WORKFLOW)[1].replace(/^ {10}/gm, '');
+
+test('staging builds an APK only for a real native change, or when asked manually', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'staging-build-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+  const git = (...args) => execFileSync('git', args, { cwd: dir, env, encoding: 'utf8', stdio: 'pipe' }).trim();
+  const write = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), text);
+  };
+  const current = /"version": "([^"]+)"/.exec(APP_CONFIG)[1];
+  const app = (version, config = (s) => s) => {
+    write('frontend/app.config.js', config(APP_CONFIG.replace(`"version": "${current}"`, `"version": "${version}"`)));
+  };
+  const pkg = (version, dependencies = {}) =>
+    write('frontend/package.json', JSON.stringify({ version, dependencies: { ...PKG.dependencies, ...dependencies } }));
+  const eas = (staging) => write('frontend/eas.json', JSON.stringify({ build: { staging, production: {} } }));
+  const commit = () => {
+    git('add', '-A');
+    git('-c', 'user.email=t@example.com', '-c', 'user.name=t', 'commit', '-qm', 'c', '--allow-empty');
+    return git('rev-parse', 'HEAD');
+  };
+  const detect = (vars) => {
+    const output = path.join(dir, '.git', 'out');
+    fs.writeFileSync(output, '');
+    const run = spawnSync('bash', ['-e', '-c', DETECT_SCRIPT], {
+      cwd: dir, encoding: 'utf8', env: { ...env, EVENT: 'push', BUILD_INPUT: '', GITHUB_OUTPUT: output, ...vars },
+    });
+    assert.equal(run.status, 0, run.stderr);
+    return fs.readFileSync(output, 'utf8').trim();
+  };
+  const built = (change) => {
+    const before = git('rev-parse', 'HEAD');
+    change();
+    return detect({ BEFORE_SHA: before, HEAD_SHA: commit() });
+  };
+
+  git('init', '-q');
+  write('scripts/version-guard.js', fs.readFileSync(SCRIPT, 'utf8'));
+  app('1.1.0');
+  pkg('1.1.0');
+  eas({ channel: 'staging', env: { A: '1' } });
+  commit();
+
+  assert.equal(built(() => { app('1.2.0'); pkg('1.2.0'); }), 'native=false', 'minor bump');
+  assert.equal(built(() => write('frontend/src/a.ts', 'x')), 'native=false', 'JavaScript only');
+  assert.equal(built(() => eas({ channel: 'staging', env: { A: '2' } })), 'native=false', 'eas env only');
+  assert.equal(built(() => write('frontend/package-lock.json', '{}')), 'native=false', 'lock file only');
+  assert.equal(built(() => pkg('1.2.0', { 'expo-camera': '~1.0.0' })), 'native=true', 'native dependency');
+  const permission = (s) => s.replace('"edgeToEdgeEnabled": true,', '"edgeToEdgeEnabled": true,\n    "permissions": ["CAMERA"],');
+  assert.equal(built(() => app('1.2.0', permission)), 'native=true', 'permission');
+  assert.equal(built(() => { app('2.0.0', permission); pkg('2.0.0', { 'expo-camera': '~1.0.0' }); }), 'native=true', 'major');
+  assert.equal(built(() => write('frontend/assets/icon-staging.png', 'x')), 'native=true', 'staging icon');
+  assert.equal(built(() => eas({ channel: 'other' })), 'native=true', 'staging profile');
+
+  const head = git('rev-parse', 'HEAD');
+  assert.equal(detect({ EVENT: 'workflow_dispatch', BUILD_INPUT: 'true', HEAD_SHA: head }), 'native=true');
+  assert.equal(detect({ EVENT: 'workflow_dispatch', BUILD_INPUT: 'false', HEAD_SHA: head }), 'native=false');
+  assert.equal(detect({ BEFORE_SHA: '0'.repeat(40), HEAD_SHA: head }), 'native=true');
 });
