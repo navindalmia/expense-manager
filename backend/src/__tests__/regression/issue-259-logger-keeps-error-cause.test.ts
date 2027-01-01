@@ -36,4 +36,27 @@ describe('logger.error output (PR #259)', () => {
       expect(output).not.toContain(secret);
     }
   });
+
+  it('should mask cookies, Basic credentials, URL credentials and API keys', () => {
+    const error = Object.assign(new Error('fetch https://admin:s3cretpw@db.example.test/x failed, Basic dXNlcjpwYXNzd29yZA=='), {
+      headers: { cookie: 'sid=abc123; theme=x', 'set-cookie': ['sid=def456', 'rt=ghi789'], 'x-api-key': 'key-000111' },
+    });
+
+    const output = printed(() => logger.error('upstream failed', error));
+
+    expect(output).toContain('upstream failed');
+    for (const secret of ['s3cretpw', 'dXNlcjpwYXNzd29yZA', 'abc123', 'def456', 'ghi789', 'key-000111']) {
+      expect(output).not.toContain(secret);
+    }
+  });
+
+  it.each(['a', 'a.', 'password', 'eyJa.'])('should mask a very long "%s" message quickly and truncate it', (unit) => {
+    const error = new Error(unit.repeat(100_000 / unit.length));
+    const started = Date.now();
+
+    const output = printed(() => logger.error('huge', error));
+
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(output.length).toBeLessThan(25_000);
+  });
 });

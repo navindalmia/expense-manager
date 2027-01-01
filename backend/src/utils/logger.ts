@@ -21,20 +21,23 @@ function shouldLog(level: LogLevel): boolean {
 }
 
 // Error text can echo request data (Prisma prints the query arguments), so mask it before printing.
+// Every quantifier is bounded, and the text is truncated first, so a huge message cannot stall the server.
+const MAX_ERROR_TEXT = 20_000;
 const SECRET_PATTERNS: ReadonlyArray<[RegExp, string]> = [
-  [/(\b\w*(?:password|token|secret|authorization|api_?key)\w*["']?\s*[:=]\s*)(["'`])(?:\\.|(?!\2)[^\\])*\2/gi, '$1$2[redacted]$2'],
+  [/(cookie["']?\s{0,5}[:=]\s{0,5})(\[[^\]]{0,4000}\]?|"[^"]{0,4000}"?|'[^']{0,4000}'?|[^\n'"]{1,4000})/gi, '$1[redacted]'],
+  [/((?:password|token|secret|authorization|api[-_]?key)\w{0,40}["']?\s{0,5}[:=]\s{0,5})(["'`])(?:\\.|(?!\2)[^\\]){0,4000}\2?/gi, '$1$2[redacted]$2'],
+  [/\b([a-z][a-z0-9+.-]{0,20}:\/\/)[^\s/@'"]{1,200}@/gi, '$1[redacted]@'],
   [/\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}/g, '[redacted-hash]'],
-  [/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, '[redacted-token]'],
-  [/\bBearer\s+[\w.-]+/g, 'Bearer [redacted]'],
-  [/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[redacted-email]'],
+  [/\beyJ[\w-]{1,2000}\.[\w-]{1,4000}\.[\w-]{1,2000}/g, '[redacted-token]'],
+  [/\b(Bearer|Basic)\s{1,5}[\w.+/=-]{8,4000}/g, '$1 [redacted]'],
+  [/[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}/g, '[redacted-email]'],
 ];
 
 /** The whole error, including nested causes and stacks, which console's default depth collapses to [Error]. */
 function describeError(error: unknown): string {
-  return SECRET_PATTERNS.reduce(
-    (text, [pattern, replacement]) => text.replace(pattern, replacement),
-    inspect(error, { depth: 8 }),
-  );
+  const full = inspect(error, { depth: 8, breakLength: Infinity });
+  const text = full.length > MAX_ERROR_TEXT ? `${full.slice(0, MAX_ERROR_TEXT)}… [truncated]` : full;
+  return SECRET_PATTERNS.reduce((masked, [pattern, replacement]) => masked.replace(pattern, replacement), text);
 }
 
 export const logger = {
