@@ -5,7 +5,6 @@
  * Handles group creation, retrieval, member management, and validation.
  */
 
-import { SPLIT_MEMBER_ORDER } from './expenseSplit';
 import prisma from '../lib/prisma';
 import { SAFE_USER_SELECT } from '../lib/safeUserSelect';
 import { Prisma } from '@prisma/client';
@@ -14,6 +13,7 @@ import { logger } from '../utils/logger';
 import { assertThemeVisible } from './themeService';
 import { distributeAmountEvenly, distributeAmountByWeights } from '../utils/splitCalculation';
 import { assertGroupActive, assertGroupMember } from './groupGuards';
+import { SPLIT_MEMBER_ORDER } from './expenseSplit';
 
 /**
  * Shared catch-block policy: rethrow an AppError untouched, otherwise throw a
@@ -215,10 +215,7 @@ export async function getUserGroups(userId: number) {
             splitType: true,
             splitAmount: true,
             splitPercentage: true,
-            splitWith: {
-              select: { id: true },
-              orderBy: SPLIT_MEMBER_ORDER,
-            },
+            splitWith: { select: { id: true }, orderBy: SPLIT_MEMBER_ORDER },
           },
         },
         _count: {

@@ -73,19 +73,7 @@ export async function getGroupExpenses(groupId: number, userId: number) {
         groupId,
         isSettled: false,
       },
-      include: {
-        currency: {
-          select: { id: true, code: true, label: true },
-        },
-        paidBy: {
-          select: SAFE_USER_SELECT,
-        },
-        category: { select: CATEGORY_PUBLIC_SELECT },
-        splitWith: {
-          select: SAFE_USER_SELECT,
-          orderBy: SPLIT_MEMBER_ORDER,
-        },
-      },
+      include: EXPENSE_DETAIL_INCLUDE,
       orderBy: { expenseDate: 'desc' },
     });
     return expenses;
@@ -145,14 +133,14 @@ export async function createExpense(data: {
     categoryId,
     labelId,
     themeId,
-    splitWithIds: requestedSplitIds = [],
+    splitWithIds = [],
     splitType = SplitType.EQUAL,
-    splitAmount: requestedAmounts = [],
-    splitPercentage: requestedPercentages = [],
+    splitAmount = [],
+    splitPercentage = [],
     notes,
     expenseDate,
     suggestedCategoryId,
-  } = data;
+  } = orderSplitByMemberId(data);
 
   // Validation
   if (!title || title.trim().length === 0) {
@@ -162,12 +150,6 @@ export async function createExpense(data: {
   if (amount <= 0) {
     throw new Error('Expense amount must be greater than 0');
   }
-
-  const { ids: splitWithIds, amounts: splitAmount, percentages: splitPercentage } = orderSplitByMemberId(
-    requestedSplitIds,
-    requestedAmounts,
-    requestedPercentages
-  );
 
   const resolvedSplit: ResolvedSplit | null =
     splitWithIds.length > 0
@@ -451,13 +433,13 @@ export async function updateExpense(
       labelId,
       themeId,
       paidById,
-      splitWithIds: requestedSplitIds,
+      splitWithIds,
       splitType = expense.splitType,
-      splitAmount: requestedAmounts,
-      splitPercentage: requestedPercentages,
+      splitAmount,
+      splitPercentage,
       notes,
       expenseDate,
-    } = data;
+    } = orderSplitByMemberId(data); // without new ids, arrays already follow read order
 
     // Validation
     if (title !== undefined && (!title || title.trim().length === 0)) {
@@ -469,14 +451,6 @@ export async function updateExpense(
     }
 
     const finalAmount = amount ?? expense.amount;
-
-    // Without new ids, client arrays already follow the order the expense was read in
-    const ordered = requestedSplitIds
-      ? orderSplitByMemberId(requestedSplitIds, requestedAmounts, requestedPercentages)
-      : undefined;
-    const splitWithIds = ordered?.ids;
-    const splitAmount = ordered ? ordered.amounts : requestedAmounts;
-    const splitPercentage = ordered ? ordered.percentages : requestedPercentages;
 
     // Categories can be another member's or since disabled: the edit form resubmits
     // the existing one on every save, so only a changed category is validated.

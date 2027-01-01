@@ -27,21 +27,31 @@ export interface ResolvedSplit {
 /** Order every read of Expense.splitWith must use: stored split arrays are paired with it by position. */
 export const SPLIT_MEMBER_ORDER = { id: 'asc' } as const;
 
+interface SplitArrays {
+  splitWithIds?: number[];
+  splitAmount?: number[];
+  splitPercentage?: number[];
+}
+
 /**
  * Reorder client-supplied split arrays, together with their member ids, into
- * SPLIT_MEMBER_ORDER. Clients send members in selection order. An array whose
- * length differs from the ids cannot be paired and is returned unchanged.
+ * SPLIT_MEMBER_ORDER. Clients send members in selection order. Without ids the
+ * input is unchanged, as is an array whose length differs from the ids.
  */
-export function orderSplitByMemberId<A extends number[] | undefined, P extends number[] | undefined>(
-  ids: number[],
-  amounts: A,
-  percentages: P
-): { ids: number[]; amounts: A; percentages: P } {
-  const order = ids.map((_, index) => index).sort((a, b) => ids[a]! - ids[b]!);
-  const reorder = <T extends number[] | undefined>(values: T): T =>
-    (values?.length === ids.length ? order.map((index) => values[index]!) : values) as T;
+export function orderSplitByMemberId<T extends SplitArrays>(data: T): T {
+  const ids = data.splitWithIds;
+  if (!ids) return data;
 
-  return { ids: reorder(ids), amounts: reorder(amounts), percentages: reorder(percentages) };
+  const order = ids.map((_, index) => index).sort((a, b) => ids[a]! - ids[b]!);
+  const reorder = (values: number[]): number[] =>
+    values.length === ids.length ? order.map((index) => values[index]!) : values;
+
+  return {
+    ...data,
+    splitWithIds: reorder(ids),
+    ...(data.splitAmount ? { splitAmount: reorder(data.splitAmount) } : {}),
+    ...(data.splitPercentage ? { splitPercentage: reorder(data.splitPercentage) } : {}),
+  };
 }
 
 /**
